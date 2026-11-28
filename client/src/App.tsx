@@ -10,6 +10,7 @@ import { flowRoutes } from './flow/routes';
 // 개발 모드에서만 여는 확인용 화면 (배포 번들에는 들어가지 않음)
 const UiPreview = import.meta.env.DEV ? lazy(() => import('./dev/UiPreview')) : null;
 const FlowSeed = import.meta.env.DEV ? lazy(() => import('./dev/FlowSeed')) : null;
+const EmbedParity = import.meta.env.DEV ? lazy(() => import('./dev/EmbedParity')) : null;
 
 export default function App() {
   return (
@@ -29,6 +30,16 @@ export default function App() {
             element={
               <Suspense>
                 <UiPreview />
+              </Suspense>
+            }
+          />
+        )}
+        {EmbedParity && (
+          <Route
+            path="/dev/embed"
+            element={
+              <Suspense>
+                <EmbedParity />
               </Suspense>
             }
           />
