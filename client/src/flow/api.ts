@@ -6,6 +6,8 @@ import type {
   GenerationResponse,
   GenerationTimingRequest,
   HairAnalysis,
+  HairMergeRequest,
+  HairMergeResponse,
   ProfileConfirmationRequest,
   StatusResponse,
   StyleAnalysis,
@@ -63,6 +65,7 @@ export const api = {
   status: () => request<StatusResponse>('GET', '/status'),
   analyzeHair: (image: string, signal?: AbortSignal) =>
     request<HairAnalysis>('POST', '/analysis/hair', { image } satisfies AnalyzeRequest, signal),
+  mergeHair: (body: HairMergeRequest) => request<HairMergeResponse>('POST', '/analysis/hair/merge', body, AbortSignal.timeout(15_000)),
   analyzeStyle: (image: string, signal?: AbortSignal) =>
     request<StyleAnalysis>('POST', '/analysis/style', { image } satisfies AnalyzeRequest, signal),
   confirmProfile: (body: ProfileConfirmationRequest) => request<void>('POST', '/profile-confirmations', body),

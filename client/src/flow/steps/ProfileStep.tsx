@@ -8,7 +8,6 @@ import {
   TREATMENT_LABELS,
   type AnalyzedField,
   type FieldEstimate,
-  type HairAnalysis,
   type HairProfile,
   type Treatment,
   type TreatmentType,
@@ -17,6 +16,7 @@ import { useAuth } from '../../account/AuthProvider';
 import { BottomSheet, Button, Calendar, ChipSelect, FieldButton, Notice, PhotoCard, PillButton, RangeSlider, WheelPicker } from '../../ui';
 import removeIcon from '../../ui/assets/remove-row.svg';
 import { ApiRequestError, api } from '../api';
+import { K_HAIR_ATTRIBUTION, analyzeSelfie, hasRecentPerm, type HairAnalysisResult } from '../lib/hairClassifier';
 import { useFlow } from '../FlowProvider';
 import { LENGTH_SHORT, levelText } from '../lib/labels';
 import { analysisMessage, type ClientErrorCode } from '../lib/messages';
@@ -70,7 +70,7 @@ type Sheet = { kind: 'type' | 'date'; index: number } | null;
 
 /** 2/6 모발확인 (Figma 459:417 체크1 · 459:462 체크2 · 459:488 이력추가 · 459:957 종류 시트 · 459:821 날짜 시트) */
 export function ProfileStep() {
-  const { state, dispatch } = useFlow();
+  const { state, dispatch, status, statusError } = useFlow();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const part = params.get('part') === '2' ? 2 : 1;
@@ -82,17 +82,17 @@ export function ProfileStep() {
   const [sheet, setSheet] = useState<Sheet>(null);
   const [draftType, setDraftType] = useState<TreatmentType>('color');
   const [draftDate, setDraftDate] = useState<string>();
-  const { selfie, profile, analysis } = state;
+  const { selfie, profile, analysis, hairRecord } = state;
   const { saveHairProfile } = useAuth();
 
   /** AI 분석. 결과는 초안이 되고, 시술 이력은 유지된다 (setAnalysis). 화면을 떠나면 결과를 버린다. */
   const analyze = useCallback(
-    (request: Promise<HairAnalysis>, isAlive: () => boolean = () => true) => {
+    (request: Promise<HairAnalysisResult>, isAlive: () => boolean = () => true) => {
       setPhase('loading');
       request
-        .then((a) => {
+        .then(({ analysis: a, record }) => {
           if (!isAlive()) return;
-          dispatch({ type: 'setAnalysis', analysis: a });
+          dispatch({ type: 'setAnalysis', analysis: a, record });
           setTouched(new Set());
           setPhase('idle');
         })
@@ -105,19 +105,21 @@ export function ProfileStep() {
     [dispatch],
   );
 
-  // 셀카가 있고 프로필 초안이 없으면 분석을 돌린다 (같은 셀카는 한 번만 요청)
-  const shouldAnalyze = Boolean(selfie) && !profile;
+  // 셀카가 있고 프로필 초안이 없으면 분석을 돌린다 (같은 셀카는 한 번만 요청).
+  // 서버 상태(모발 분류기 사용 여부)를 받은 뒤에 시작한다 (못 받으면 Gemini만)
+  const statusReady = Boolean(status) || statusError;
+  const shouldAnalyze = Boolean(selfie) && !profile && statusReady;
   useEffect(() => {
     if (!shouldAnalyze || !selfie) return;
     let alive = true;
     analyze(
-      once(`hair:${state.selfieId}:${attempt}`, () => api.analyzeHair(selfie)),
+      once(`hair:${state.selfieId}:${attempt}`, () => analyzeSelfie(selfie, state.selfieId, status)),
       () => alive,
     );
     return () => {
       alive = false;
     };
-  }, [shouldAnalyze, selfie, state.selfieId, attempt, analyze]);
+  }, [shouldAnalyze, selfie, state.selfieId, attempt, analyze, status]);
 
   if (!profile) {
     return (
@@ -150,7 +152,15 @@ export function ProfileStep() {
   const setHistory = (history: Treatment[]) => set('history', history);
 
   const edited = new Set(analysis ? editedFields(analysis, profile) : []);
-  const st = (field: AnalyzedField) => fieldState(analysis?.[field], touched.has(field) || edited.has(field));
+  // 최근 펌 → 모질은 지금 컬 상태라 확인을 부탁한다 (분류기 기능이 켜져 있을 때만, 이력은 2단계에서 입력)
+  const permCheck = Boolean(hairRecord) && hasRecentPerm(profile.history);
+  const st = (field: AnalyzedField): FieldState => {
+    const s = fieldState(analysis?.[field], touched.has(field) || edited.has(field));
+    if (field === 'texture' && permCheck && s.kind === 'ai' && !touched.has('texture')) {
+      return { kind: 'check', text: '최근 펌이 있으면 지금 컬 상태로 본 모질이에요. 맞는지 확인해 주세요.' };
+    }
+    return s;
+  };
   const pick = <T,>(field: AnalyzedField, value: T) => (st(field).kind === 'undetermined' ? null : value);
 
   const part1Fields: AnalyzedField[] = ['length', 'texture', 'density', 'damage'];
@@ -162,8 +172,13 @@ export function ProfileStep() {
     const profileSource = confirmProfile(analysis, profile);
     dispatch({ type: 'confirmProfile', profileSource });
     saveProfile({ profile, confirmedAt: profileSource.confirmedAt });
-    // AI 원본 추정값 + 고친 항목 기록 (실패해도 진행은 막지 않는다)
-    api.confirmProfile({ profile, profileSource }).catch(() => undefined);
+    // AI 원본 추정값 + 고친 항목 기록 (실패해도 진행은 막지 않는다). 분류기가 켜져 있으면 분석 피드백도
+    const feedback = hairRecord && {
+      captureMethod: state.selfieSource ?? 'camera',
+      record: hairRecord,
+      needsCheck: [...new Set<AnalyzedField>([...hairRecord.needsCheck, ...(permCheck ? (['texture'] as const) : [])])],
+    };
+    api.confirmProfile({ profile, profileSource, ...(feedback ? { feedback } : {}) }).catch(() => undefined);
     // 로그인했으면 서버 모발 프로필에도 저장 (디자이너 구하기·다음 방문에 쓴다)
     saveHairProfile({ profile, profileSource });
     navigate(selfie ? '/flow/reference' : '/start');
@@ -179,7 +194,7 @@ export function ProfileStep() {
       </Notice>
       <div className="flow-error__actions">
         {selfie && (
-          <PillButton disabled={phase === 'loading'} onClick={() => analyze(api.analyzeHair(selfie))}>
+          <PillButton disabled={phase === 'loading'} onClick={() => analyze(analyzeSelfie(selfie, state.selfieId, status))}>
             {phase === 'loading' ? '분석하고 있어요…' : '이 셀카로 다시 분석'}
           </PillButton>
         )}
@@ -231,6 +246,7 @@ export function ProfileStep() {
             <ChipSelect label="손상도" value={pick('damage', profile.damage)} options={DAMAGE_OPTIONS} onChange={(v) => set('damage', v)} />
           </Field>
         </div>
+        {hairRecord?.classifierValues && <p className="flow-attribution">{K_HAIR_ATTRIBUTION}</p>}
       </FlowScreen>
     );
   }
@@ -319,6 +335,14 @@ export function ProfileStep() {
           <div className="history__add">
             <PillButton onClick={() => setHistory([...profile.history, { type: 'color', date: '' }])}>+ 추가하기</PillButton>
           </div>
+          {permCheck && !touched.has('texture') && (
+            <div className="flow-saved">
+              <Notice tone="info">최근 펌이 있으면 모질은 지금 컬 상태로 판단돼요. 모질이 맞는지 한 번 더 확인해 주세요.</Notice>
+              <div className="flow-error__actions">
+                <PillButton onClick={() => setParams({})}>모질 다시 보기</PillButton>
+              </div>
+            </div>
+          )}
         </section>
       </div>
 

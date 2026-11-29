@@ -14,7 +14,8 @@ interface CameraCaptureProps {
   tips: ReactNode;
   /** 사진(파일·촬영)을 서비스 규격으로 바꾼다 */
   process: (file: Blob) => Promise<string>;
-  onDone: (image: string) => void;
+  /** source = 찍었는지·파일로 올렸는지, original = 처리 전 원본 (셀카 전처리는 원본에서 시작) */
+  onDone: (image: string, meta: { source: 'camera' | 'upload'; original: Blob }) => void;
   onBack: () => void;
 }
 
@@ -52,11 +53,11 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
     };
   }, [facing]);
 
-  const finish = async (blob: Blob) => {
+  const finish = async (blob: Blob, source: 'camera' | 'upload') => {
     setBusy(true);
     setError('');
     try {
-      onDone(await process(blob));
+      onDone(await process(blob), { source, original: blob });
     } catch {
       setError('이 사진은 열 수 없어요. JPG나 PNG 사진으로 다시 올려 주세요.');
     } finally {
@@ -104,7 +105,7 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
             <Button variant="glass" onClick={() => setPhase('live')}>
               다시 찍기
             </Button>
-            <Button variant="light" disabled={busy} onClick={async () => shot && finish(await (await fetch(shot)).blob())}>
+            <Button variant="light" disabled={busy} onClick={async () => shot && finish(await (await fetch(shot)).blob(), 'camera')}>
               등록하기
             </Button>
           </>
@@ -127,7 +128,7 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
         onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = '';
-          if (f) void finish(f);
+          if (f) void finish(f, 'upload');
         }}
       />
     </div>
