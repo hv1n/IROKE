@@ -15,7 +15,7 @@ import type {
 import { API_V2_URL } from '../account/v2api';
 import type { ClientErrorCode } from './lib/messages';
 import { fitsRequestLimit } from './lib/payload';
-import { getClientId } from './lib/storage';
+import { classifierTestMode, getClientId } from './lib/storage';
 
 export class ApiRequestError extends Error {
   constructor(
@@ -37,7 +37,11 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   try {
     res = await fetch(`${API_V2_URL}${path}`, {
       method,
-      headers: { 'content-type': 'application/json', 'x-iroke-client-id': getClientId() },
+      headers: {
+        'content-type': 'application/json',
+        'x-iroke-client-id': getClientId(),
+        ...(classifierTestMode() ? { 'x-iroke-classifier': 'test' } : {}),
+      },
       body: payload,
       signal,
     });

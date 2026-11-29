@@ -22,7 +22,7 @@ import { LENGTH_SHORT, levelText } from '../lib/labels';
 import { analysisMessage, type ClientErrorCode } from '../lib/messages';
 import { once } from '../lib/once';
 import { confirmProfile, editedFields } from '../lib/profile';
-import { clearSavedProfile, loadSavedProfile, saveProfile } from '../lib/storage';
+import { classifierTestMode, clearSavedProfile, loadSavedProfile, saveProfile } from '../lib/storage';
 import { FlowScreen } from '../ui/FlowScreen';
 
 const opts = <K extends string | number>(labels: Record<K, string>, keys: K[]) => keys.map((value) => ({ value, label: labels[value] }));
@@ -66,6 +66,24 @@ function Field({ title, extra, state, children }: { title: string; extra?: React
   );
 }
 
+/** 기기 확인용 (주소 ?hc=test): 전처리 시간과 분류기 사용 여부 */
+function ClassifierTestInfo({ timing, record }: { timing?: HairAnalysisResult['timing']; record?: HairAnalysisResult['record'] }) {
+  const sec = (ms: number | null) => (ms == null ? '-' : `${(ms / 1000).toFixed(1)}초`);
+  const used = (field: 'length' | 'texture') => {
+    const v = record?.classifierValues?.[field];
+    if (!v) return '안 씀';
+    if (field === 'length' && record?.classifierValues?.length?.undetermined) return '판별 불가';
+    const top = Object.entries(v.probs).sort((a, b) => b[1] - a[1])[0]!;
+    return `${top[0]} ${Math.round(top[1] * 100)}%`;
+  };
+  return (
+    <p className="flow-attribution" data-testid="classifier-test">
+      [분류기 테스트] {record ? '켜짐' : '서버 꺼짐'} · 전처리 {timing ? `${sec(timing.embedMs)} (${timing.outcome})` : '-'} · 분석 뒤 대기{' '}
+      {timing ? sec(timing.extraWaitMs) : '-'} · 기장 {used('length')} · 모질 {used('texture')}
+    </p>
+  );
+}
+
 type Sheet = { kind: 'type' | 'date'; index: number } | null;
 
 /** 2/6 모발확인 (Figma 459:417 체크1 · 459:462 체크2 · 459:488 이력추가 · 459:957 종류 시트 · 459:821 날짜 시트) */
@@ -78,6 +96,7 @@ export function ProfileStep() {
   const [errorCode, setErrorCode] = useState<ClientErrorCode>('analysis_failed');
   const [attempt, setAttempt] = useState(0);
   const [savedDeleted, setSavedDeleted] = useState(false);
+  const [timing, setTiming] = useState<HairAnalysisResult['timing']>();
   const [touched, setTouched] = useState<Set<AnalyzedField>>(new Set());
   const [sheet, setSheet] = useState<Sheet>(null);
   const [draftType, setDraftType] = useState<TreatmentType>('color');
@@ -90,9 +109,10 @@ export function ProfileStep() {
     (request: Promise<HairAnalysisResult>, isAlive: () => boolean = () => true) => {
       setPhase('loading');
       request
-        .then(({ analysis: a, record }) => {
+        .then(({ analysis: a, record, timing: tm }) => {
           if (!isAlive()) return;
           dispatch({ type: 'setAnalysis', analysis: a, record });
+          setTiming(tm);
           setTouched(new Set());
           setPhase('idle');
         })
@@ -247,6 +267,7 @@ export function ProfileStep() {
           </Field>
         </div>
         {hairRecord?.classifierValues && <p className="flow-attribution">{K_HAIR_ATTRIBUTION}</p>}
+        {classifierTestMode() && <ClassifierTestInfo timing={timing} record={hairRecord} />}
       </FlowScreen>
     );
   }
