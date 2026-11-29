@@ -10,6 +10,8 @@ export const EMBED_WAIT_MS = 15_000;
 export const RECENT_PERM_DAYS = 90;
 
 const jobs = new Map<string, Promise<HairEmbedding | null>>();
+/** 전처리 시작·끝 시각 (테스트 모드 표시용) */
+const times = new Map<string, { start: number; end?: number; failed?: boolean }>();
 
 /**
  * selfieId의 전처리를 시작한다 (이미 있으면 그대로). source는 업로드 원본 파일이 좋다 (3:4 자르기 전).
@@ -18,6 +20,8 @@ const jobs = new Map<string, Promise<HairEmbedding | null>>();
 export function startEmbedding(selfieId: string, source: Blob | string, expectedModel: string): Promise<HairEmbedding | null> {
   const have = jobs.get(selfieId);
   if (have) return have;
+  const t = { start: performance.now() } as { start: number; end?: number; failed?: boolean };
+  times.set(selfieId, t);
   const job = (async () => {
     const blob = typeof source === 'string' ? await (await fetch(source)).blob() : source;
     const { embedImage, embedModelId } = await import('../../embed');
@@ -32,13 +36,19 @@ export function startEmbedding(selfieId: string, source: Blob | string, expected
       texture: r.texture ? Array.from(r.texture) : null,
       rule: r.rule,
     } satisfies HairEmbedding;
-  })().catch((err: Error) => {
-    console.warn('[hair] 전처리 실패', err.message);
-    return null;
-  });
+  })()
+    .catch((err: Error) => {
+      console.warn('[hair] 전처리 실패', err.message);
+      t.failed = true;
+      return null;
+    })
+    .finally(() => (t.end = performance.now()));
   jobs.set(selfieId, job);
   // 오래된 셀카의 결과는 버린다
-  for (const key of [...jobs.keys()].slice(0, -2)) jobs.delete(key);
+  for (const key of [...jobs.keys()].slice(0, -2)) {
+    jobs.delete(key);
+    times.delete(key);
+  }
   return job;
 }
 
@@ -49,6 +59,8 @@ export interface HairAnalysisResult {
   analysis: HairAnalysis;
   /** 분류기 기능이 켜져 있을 때만 (분석 피드백으로 돌려보낸다) */
   record?: HairMergeRecord;
+  /** 기기 확인용: 전처리 시간(모델 받기 포함), Gemini 뒤 더 기다린 시간, 결과 */
+  timing?: { embedMs: number | null; extraWaitMs: number; outcome: 'done' | 'timeout' | 'failed' | 'skipped' };
 }
 
 /** 셀카 분석: 꺼져 있으면 Gemini만, 켜져 있으면 Gemini + 전처리 → 서버 병합 */
@@ -58,10 +70,18 @@ export async function analyzeSelfie(selfie: string, selfieId: string | undefined
   // 촬영 때 원본으로 시작하지 못했으면(새로고침 등) 정규화된 셀카로 한다
   const embedding = startEmbedding(selfieId, selfie, hc.embedModel);
   const analysis = await api.analyzeHair(selfie);
+  const waitStart = performance.now();
+  const emb = await within(embedding, EMBED_WAIT_MS, null);
+  const t = times.get(selfieId);
+  const timing: HairAnalysisResult['timing'] = {
+    embedMs: t?.end != null ? Math.round(t.end - t.start) : null,
+    extraWaitMs: Math.round(performance.now() - waitStart),
+    outcome: emb ? 'done' : t?.failed ? 'failed' : t?.end == null ? 'timeout' : 'skipped',
+  };
   try {
-    return await api.mergeHair({ analysis, embedding: await within(embedding, EMBED_WAIT_MS, null) });
+    return { ...(await api.mergeHair({ analysis, embedding: emb })), timing };
   } catch {
-    return { analysis };
+    return { analysis, timing };
   }
 }
 

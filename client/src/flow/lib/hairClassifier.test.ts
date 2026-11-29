@@ -42,6 +42,9 @@ describe('analyzeSelfie', () => {
   it('켜져 있으면 Gemini + 전처리 → 병합 (벡터는 숫자 배열로)', async () => {
     const r = await analyzeSelfie(PNG, 's2', ON);
     expect(r.analysis.model).toBe('merged');
+    // 기기 확인용 시간: 전처리 끝남
+    expect(r.timing?.outcome).toBe('done');
+    expect(r.timing?.embedMs).toBeGreaterThanOrEqual(0);
     expect(r.record).toBe(RECORD);
     const body = api.mergeHair.mock.calls[0]![0];
     expect(body.analysis).toBe(ANALYSIS);
@@ -63,13 +66,16 @@ describe('analyzeSelfie', () => {
 
     embed.embedModelId.mockResolvedValue('dinov2-small@v2+0c40c404');
     embed.embedImage.mockRejectedValue(new Error('모델을 받지 못함'));
-    await analyzeSelfie(PNG, 's4', ON);
+    const failed = await analyzeSelfie(PNG, 's4', ON);
     expect(api.mergeHair.mock.calls[1]![0].embedding).toBeNull();
+    expect(failed.timing?.outcome).toBe('failed');
   });
 
   it('병합 요청이 실패하면 Gemini 값만 (기록 없음)', async () => {
     api.mergeHair.mockRejectedValue(new Error('500'));
-    expect(await analyzeSelfie(PNG, 's5', ON)).toEqual({ analysis: ANALYSIS });
+    const r = await analyzeSelfie(PNG, 's5', ON);
+    expect(r.analysis).toBe(ANALYSIS);
+    expect(r.record).toBeUndefined();
   });
 
   it('촬영 때 시작한 전처리(원본)를 다시 쓴다', async () => {
