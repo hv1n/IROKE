@@ -2,6 +2,8 @@
 // 셀카는 업로드 원본 파일(Blob)에서 시작한다 (normalizeSelfie의 자르기·재압축을 거치지 않음).
 // 이 모듈은 무겁다(분할 16MB · 모델 24MB · wasm) → 쓰는 곳에서 동적 import 한다.
 import { EMBED_CONFIG, embedModelId, modelUrl } from './config';
+
+export { embedModelId };
 import { embedView } from './model';
 import { shrink, type ByteImage } from './resample';
 import { segment } from './segment';
