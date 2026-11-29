@@ -1,11 +1,11 @@
-// 브라우저 전처리 v1 (iroke-data/scripts/iroke_embed.py와 같은 순서).
+// 브라우저 전처리 (embed.json version) (iroke-data/scripts/iroke_embed.py와 같은 순서).
 // 셀카는 업로드 원본 파일(Blob)에서 시작한다 (normalizeSelfie의 자르기·재압축을 거치지 않음).
 // 이 모듈은 무겁다(분할 16MB · 모델 24MB · wasm) → 쓰는 곳에서 동적 import 한다.
 import { EMBED_CONFIG, embedModelId, modelUrl } from './config';
 import { embedView } from './model';
 import { shrink, type ByteImage } from './resample';
 import { segment } from './segment';
-import { makeViews, type FaceBox } from './views';
+import { makeViews, type FaceBox, type RuleFeatures } from './views';
 
 export interface EmbedResult {
   embedModel: string;
@@ -15,6 +15,8 @@ export interface EmbedResult {
   undetermined: boolean;
   hairFrac: number;
   face: FaceBox | null;
+  /** 기장 분류기에 벡터와 함께 넣는 규칙 특징 (머리가 거의 없으면 null) */
+  rule: RuleFeatures | null;
   length: Float32Array | null;
   texture: Float32Array | null;
 }
@@ -58,6 +60,7 @@ export async function embedImage(blob: Blob, opts: EmbedOptions = {}) {
     undetermined: v.undetermined,
     hairFrac: v.hairFrac,
     face: v.face,
+    rule: v.rule,
     length: v.length ? await embedView(v.length, cfg, url) : null,
     texture: v.texture ? await embedView(v.texture, cfg, url) : null,
   };

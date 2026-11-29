@@ -15,7 +15,7 @@ export interface FaceBox {
 }
 
 /** numpy.quantile(linear)과 같은 값: 정렬된 좌표의 q·(n−1) 위치를 선형 보간. 좌표는 축별 개수(counts)로 받는다 */
-function quantileFromCounts(counts: Uint32Array, n: number, q: number): number {
+export function quantileFromCounts(counts: Uint32Array, n: number, q: number): number {
   const pos = q * (n - 1);
   const lo = Math.floor(pos);
   const hi = Math.ceil(pos);
@@ -68,11 +68,50 @@ export function faceBox(mask: Uint8Array, width: number, height: number, cfg: Em
   return { skinFrac, x0, y0, x1, y1, w: x1 - x0, h: y1 - y0, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
 }
 
+/** 기장 규칙 특징 (얼굴 크기 S 단위, 아래가 +). iroke_embed.py rule_features와 같은 계산 */
+export interface RuleFeatures {
+  /** (머리 픽셀 행의 hairEndQuantile 분위수 + 1 − 얼굴 cy) / S */
+  hairEnd: number;
+  /** hairEnd − (옷 픽셀 행의 clothesTopQuantile 분위수 − 얼굴 cy) / S. 옷이 거의 안 보이면 null */
+  shoulderGap: number | null;
+}
+
+/** 행(y)별 cls 픽셀 개수와 합계 */
+function rowCounts(mask: Uint8Array, width: number, height: number, cls: number) {
+  const ys = new Uint32Array(height);
+  let n = 0;
+  for (let y = 0; y < height; y++) {
+    const row = y * width;
+    for (let x = 0; x < width; x++) {
+      if (mask[row + x] === cls) {
+        ys[y]!++;
+        n++;
+      }
+    }
+  }
+  return { ys, n };
+}
+
+export function ruleFeatures(mask: Uint8Array, width: number, height: number, face: FaceBox, cfg: EmbedConfig): RuleFeatures {
+  const lr = cfg.lengthRule;
+  const s = face.w * width;
+  const cy = face.cy * height;
+  const hair = rowCounts(mask, width, height, cfg.segmenter.classes.hair);
+  const hairEnd = (quantileFromCounts(hair.ys, hair.n, lr.hairEndQuantile) + 1 - cy) / s;
+  const clothes = rowCounts(mask, width, height, cfg.segmenter.classes.clothes);
+  const shoulderGap =
+    clothes.n > 0 && clothes.n >= lr.minClothesFraction * width * height
+      ? hairEnd - (quantileFromCounts(clothes.ys, clothes.n, lr.clothesTopQuantile) - cy) / s
+      : null;
+  return { hairEnd, shoulderGap };
+}
+
 export interface Views {
   face: FaceBox | null;
   /** 머리끝이 사진 아래로 나감 → 기장 `판별 불가` */
   undetermined: boolean;
   hairFrac: number;
+  rule: RuleFeatures | null;
   length: FloatImage | null;
   texture: FloatImage | null;
   lengthBox: [number, number, number, number] | null;
@@ -81,7 +120,7 @@ export interface Views {
 
 export function makeViews(rgb: ByteImage, mask: Uint8Array, cfg: EmbedConfig): Views {
   const { width: w, height: h } = rgb;
-  const out: Views = { face: null, undetermined: false, hairFrac: 0, length: null, texture: null, lengthBox: null, textureBox: null };
+  const out: Views = { face: null, undetermined: false, hairFrac: 0, rule: null, length: null, texture: null, lengthBox: null, textureBox: null };
   const face = faceBox(mask, w, h, cfg);
   if (!face) return out;
   out.face = face;
@@ -93,6 +132,7 @@ export function makeViews(rgb: ByteImage, mask: Uint8Array, cfg: EmbedConfig): V
   const band = Math.max(1, Math.floor(h * cfg.hair.bottomBand));
   for (let i = (h - band) * w; i < h * w && !out.undetermined; i++) if (mask[i] === hairCls) out.undetermined = true;
   if (out.hairFrac < cfg.hair.minFraction) return out;
+  out.rule = ruleFeatures(mask, w, h, face, cfg);
 
   // 머리만 남기고 나머지는 fill
   const fill = cfg.fill;

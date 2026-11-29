@@ -4,12 +4,14 @@ import raw from '@iroke/shared/config/embed.json?raw';
 export interface EmbedConfig {
   version: number;
   decode: { maxEdge: number };
-  segmenter: { model: string; url: string; sha256: string; classes: { hair: number; faceSkin: number } };
+  segmenter: { model: string; url: string; sha256: string; classes: { hair: number; faceSkin: number; clothes: number } };
   face: { minSkinFraction: number; trim: number };
   hair: { minFraction: number; trim: number; bottomBand: number };
   fill: [number, number, number];
   lengthView: { side: number; top: number };
   textureView: { minSide: number; maxSide: number };
+  /** 기장 분류기에 벡터와 함께 넣는 규칙 특징 (v2) */
+  lengthRule: { hairEndQuantile: number; clothesTopQuantile: number; minClothesFraction: number };
   resize: { kernel: 'triangle'; size: number };
   normalize: { mean: [number, number, number]; std: [number, number, number] };
   model: { name: string; source: string; revision: string; file: string; sha256: string; pooling: 'cls' | 'mean' };

@@ -46,6 +46,7 @@ export default function EmbedParity() {
           undetermined: r.undetermined,
           hairFrac: r.hairFrac,
           face: r.face,
+          rule: r.rule,
           width: r.width,
           height: r.height,
           lengthBox: r.lengthBox,
