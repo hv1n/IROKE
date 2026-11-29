@@ -35,6 +35,21 @@ const CLIENT_ID_KEY = 'iroke.clientId';
 let clientId: string | undefined;
 
 /** 로그인 전까지 사용자를 구분하는 브라우저별 임의 ID */
+const CLASSIFIER_TEST_KEY = 'iroke.hc';
+
+/**
+ * 모발 분류기 기기 확인용 테스트 모드 (서버 HAIR_CLASSIFIER=test일 때 이 기기만 켜진다).
+ * 주소에 ?hc=test로 한 번 들어오면 켜지고, ?hc=off면 꺼진다.
+ */
+export function classifierTestMode(): boolean {
+  if (typeof location !== 'undefined') {
+    const hc = new URLSearchParams(location.search).get('hc');
+    if (hc === 'test') attempt(() => localStorage.setItem(CLASSIFIER_TEST_KEY, 'test'), undefined);
+    if (hc === 'off') attempt(() => localStorage.removeItem(CLASSIFIER_TEST_KEY), undefined);
+  }
+  return attempt(() => localStorage.getItem(CLASSIFIER_TEST_KEY), null) === 'test';
+}
+
 export function getClientId(): string {
   clientId ??= attempt(() => localStorage.getItem(CLIENT_ID_KEY), null) ?? undefined;
   if (!clientId) {

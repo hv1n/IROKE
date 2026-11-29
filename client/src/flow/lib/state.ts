@@ -1,5 +1,5 @@
 // 서비스 플로우 상태 (순수 함수). 화면과 저장 방식에 의존하지 않는다.
-import type { HairAnalysis, HairProfile, ProfileSource, PromptVersion, StyleAnalysis, StyleSource } from '@iroke/shared';
+import type { HairAnalysis, HairMergeRecord, HairProfile, ProfileSource, PromptVersion, StyleAnalysis, StyleSource } from '@iroke/shared';
 import { draftFromAnalysis } from './profile';
 
 export interface Generation {
@@ -18,7 +18,11 @@ export interface FlowState {
   selfie?: string;
   /** 업로드마다 새로 발급. 큰 이미지를 해시하지 않고 같은 입력인지 판단하는 데 쓴다. */
   selfieId?: string;
+  /** 셀카를 찍었는지(camera) 파일로 올렸는지(upload) — 분석 피드백용 */
+  selfieSource?: 'camera' | 'upload';
   analysis?: HairAnalysis;
+  /** 모발 분류기 병합 기록 (기능이 켜져 있을 때만). 프로필 확정 때 분석 피드백으로 보낸다 */
+  hairRecord?: HairMergeRecord;
   profile?: HairProfile;
   /** 프로필 값의 출처: AI 분석 초안 / 저장된 프로필 / 직접 입력 */
   profileOrigin?: 'analysis' | 'saved' | 'manual';
@@ -46,8 +50,8 @@ export const GENERATION_CACHE_MS = 24 * 60 * 60 * 1000;
 
 export type FlowAction =
   | { type: 'setConsent'; consent: boolean }
-  | { type: 'setSelfie'; selfie: string; selfieId: string }
-  | { type: 'setAnalysis'; analysis: HairAnalysis }
+  | { type: 'setSelfie'; selfie: string; selfieId: string; selfieSource?: 'camera' | 'upload' }
+  | { type: 'setAnalysis'; analysis: HairAnalysis; record?: HairMergeRecord }
   | { type: 'startManual' }
   | { type: 'loadSaved'; profile: HairProfile }
   | { type: 'updateProfile'; profile: HairProfile }
@@ -66,12 +70,23 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
     case 'setSelfie':
       // AI 초안은 새 사진으로 다시 분석해야 한다. 저장·직접 입력한 프로필은 사진과 무관하게 유지한다.
       return state.profileOrigin === 'analysis' || !state.profileSource
-        ? { ...state, selfie: action.selfie, selfieId: action.selfieId, analysis: undefined, profile: undefined, profileOrigin: undefined, profileSource: undefined }
-        : { ...state, selfie: action.selfie, selfieId: action.selfieId, analysis: undefined };
+        ? {
+            ...state,
+            selfie: action.selfie,
+            selfieId: action.selfieId,
+            selfieSource: action.selfieSource,
+            analysis: undefined,
+            hairRecord: undefined,
+            profile: undefined,
+            profileOrigin: undefined,
+            profileSource: undefined,
+          }
+        : { ...state, selfie: action.selfie, selfieId: action.selfieId, selfieSource: action.selfieSource, analysis: undefined, hairRecord: undefined };
     case 'setAnalysis':
       return {
         ...state,
         analysis: action.analysis,
+        hairRecord: action.record,
         profile: draftFromAnalysis(action.analysis, state.profile?.history ?? []),
         profileOrigin: 'analysis',
         profileSource: undefined,
@@ -79,7 +94,7 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
     case 'startManual':
       return { ...state, profile: state.profile ?? MANUAL_PROFILE, profileOrigin: state.profileOrigin ?? 'manual' };
     case 'loadSaved':
-      return { ...state, analysis: undefined, profile: action.profile, profileOrigin: 'saved', profileSource: undefined };
+      return { ...state, analysis: undefined, hairRecord: undefined, profile: action.profile, profileOrigin: 'saved', profileSource: undefined };
     case 'updateProfile':
       // 값을 고치면 다시 [확인]을 눌러야 한다
       return { ...state, profile: action.profile, profileSource: undefined };
