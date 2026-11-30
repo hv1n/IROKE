@@ -195,6 +195,11 @@
   object-fit: cover;
 }
 
+/* 셀카 미리보기는 거울처럼 (찍은 사진도 캡처할 때 같은 방향으로 뒤집어 저장) */
+video.camera__video.is-mirror {
+  transform: scaleX(-1);
+}
+
 .camera__tips {
   width: 257px;
   margin: 34px 0 0;
