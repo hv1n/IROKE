@@ -6,7 +6,7 @@ import { Button } from './Button';
 type Phase = 'starting' | 'live' | 'shot' | 'unavailable';
 
 interface CameraCaptureProps {
-  /** user: 셀카(거울처럼 보임) · environment: 면허증 */
+  /** user: 셀카 · environment: 면허증. 미리보기도 거울 반전 없이 찍히는 방향 그대로 보여 준다 */
   facing: 'user' | 'environment';
   /** 촬영 틀 크기 (px) */
   frame: { width: number; height: number };
@@ -85,7 +85,7 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
       <div className="camera__frame" style={{ width: frame.width, height: frame.height }}>
         <video
           ref={videoRef}
-          className={`camera__video${facing === 'user' ? ' is-mirror' : ''}`}
+          className="camera__video"
           autoPlay
           playsInline
           muted
