@@ -16,7 +16,8 @@ type Item = { kind: 'suggestion' | 'similar'; index: number; tag: string; descri
 /**
  * 4/6 스타일 (Figma 535:3260 추천 · 535:3283 직접입력).
  * 카드 순서: 이름 후보(AI 추천) → 비슷한 스타일(최대 4개) → 직접 입력. 기본은 이름 후보 1순위.
- * 추천별 예시 사진이 없어 카드에는 올린 레퍼런스를 보여 준다.
+ * 추천별 예시 사진이 아직 없다. AI 추천(레퍼런스 스타일의 이름 후보)은 올린 레퍼런스를 보여 주고,
+ * 비슷한 스타일은 레퍼런스와 다른 머리라 사진 대신 스타일 이름 카드를 보여 준다.
  * 비슷한 스타일을 고르면 레퍼런스 사진 대신 스타일 설명으로 시안을 만든다 (WF-3 v2 메모).
  */
 export function StyleStep() {
@@ -136,6 +137,14 @@ export function StyleStep() {
                 <span className="photo-card__empty">
                   <img src={pencilIcon} alt="" />
                   <span>원하는 스타일 이름을{'\n'}직접 적어 주세요</span>
+                </span>
+              </div>
+            ) : current.kind === 'similar' ? (
+              <div className="photo-card photo-card--md is-empty style-carousel__text-card">
+                <span className="photo-card__empty">
+                  <span className="style-carousel__text-label">비슷한 스타일</span>
+                  <span className="style-carousel__text-name">{current.tag}</span>
+                  <span className="style-carousel__text-note">예시 사진 없이{'\n'}설명으로 시안을 만들어요</span>
                 </span>
               </div>
             ) : (

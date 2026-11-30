@@ -50,7 +50,8 @@
 
 .app-screen__main {
   flex: 1;
-  padding: 0 var(--u-gutter);
+  /* 마지막 요소와 아래 고정 버튼 사이 여백 */
+  padding: 0 var(--u-gutter) 32px;
 }
 
 /* 모달·시트가 열리면 뒤 화면은 스크롤하지 않는다 */
@@ -124,7 +125,7 @@ html:has(dialog[open]) {
 /* ---------- 제목 ---------- */
 
 .screen-title {
-  margin: 45px 0 0;
+  margin: 32px 0 0;
 }
 
 .screen-title h1 {
@@ -244,8 +245,8 @@ html:has(dialog[open]) {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px var(--u-gutter) max(24px, env(safe-area-inset-bottom));
-  background: linear-gradient(to top, var(--u-bg) 75%, rgba(245, 245, 245, 0));
+  padding: 24px var(--u-gutter) max(24px, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--u-bg) 70%, rgba(245, 245, 245, 0));
 }
 
 .app-screen--white .bottom-bar {
@@ -399,6 +400,16 @@ html:has(dialog[open]) {
   background: var(--u-dim);
 }
 
+/* 가운데 팝업: 일부 모바일 브라우저(iOS Safari 등)의 기본 dialog 위치가 위로 붙는 경우가 있어 직접 가운데에 둔다 */
+.modal[open] {
+  position: fixed;
+  inset: 0;
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  overflow-y: auto;
+}
+
 .modal {
   width: min(313px, calc(100vw - 48px));
   border-radius: 20px;
@@ -438,11 +449,17 @@ html:has(dialog[open]) {
   margin-top: 26px;
 }
 
+.sheet[open] {
+  position: fixed;
+  inset: auto 0 0;
+}
+
 .sheet {
   width: 100%;
   max-width: var(--u-width);
   max-height: 85dvh;
   margin: auto auto 0;
+  overflow-y: auto;
   border-radius: 20px 20px 0 0;
   background: var(--u-bg);
 }
@@ -475,6 +492,11 @@ html:has(dialog[open]) {
 
 .sheet__body {
   padding: 24px var(--u-gutter) 0;
+}
+
+/* 아래 버튼이 없는 시트(지역 고르기 등)는 마지막 줄 아래 여백 */
+.sheet__body:last-child {
+  padding-bottom: max(40px, calc(env(safe-area-inset-bottom) + 24px));
 }
 
 .sheet__foot {

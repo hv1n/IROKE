@@ -37,10 +37,14 @@ const PLACEHOLDERS: [string, string][] = [
 
 const CORNER = 16;
 
-/** Ring scale for the container size: 0.9 at a 1440×900 desktop. */
+/**
+ * Ring scale for the container size: 0.9 at a 1440×900 desktop.
+ * On mobile the container is only the space above the headline; at scale 1 the tilted ring
+ * spans about 700px vertically (with some margin), so it fits the container height.
+ */
 function ringScale(w: number, h: number): number {
-  const base = w < 720 ? Math.min(w / 800, h / 1100) : Math.min(w / 1600, h / 980);
-  return Math.max(0.36, Math.min(1.25, base));
+  const base = w < 720 ? Math.min(w / 800, h / 700) : Math.min(w / 1600, h / 980);
+  return Math.max(w < 720 ? 0.28 : 0.36, Math.min(1.25, base));
 }
 
 export function RingCarousel({
