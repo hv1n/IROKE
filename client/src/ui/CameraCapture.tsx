@@ -6,7 +6,7 @@ import { Button } from './Button';
 type Phase = 'starting' | 'live' | 'shot' | 'unavailable';
 
 interface CameraCaptureProps {
-  /** user: 셀카 · environment: 면허증. 미리보기도 거울 반전 없이 찍히는 방향 그대로 보여 준다 */
+  /** user: 셀카 (미리보기·찍은 사진 모두 거울처럼 좌우 반전) · environment: 면허증 */
   facing: 'user' | 'environment';
   /** 촬영 틀 크기 (px) */
   frame: { width: number; height: number };
@@ -19,14 +19,52 @@ interface CameraCaptureProps {
   onBack: () => void;
 }
 
+/** 촬영 틀 밖(문구·안내·버튼)에 쓰는 높이 (px). 화면이 낮으면 틀을 줄여 한 화면에 들어가게 한다 */
+const RESERVED_HEIGHT = 330;
+
+/** 화면에 보이는 영상 중 el(촬영 틀) 아래 부분을 영상 픽셀 좌표로 (object-fit: cover, 거울 반전 반영) */
+function frameCrop(v: HTMLVideoElement, el: HTMLElement, mirror: boolean) {
+  const vr = v.getBoundingClientRect();
+  const fr = el.getBoundingClientRect();
+  const s = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
+  const left = vr.left + (vr.width - v.videoWidth * s) / 2;
+  const top = vr.top + (vr.height - v.videoHeight * s) / 2;
+  const sw = Math.min(v.videoWidth, fr.width / s);
+  const sh = Math.min(v.videoHeight, fr.height / s);
+  let sx = (fr.left - left) / s;
+  const sy = Math.max(0, Math.min(v.videoHeight - sh, (fr.top - top) / s));
+  if (mirror) sx = v.videoWidth - sx - sw;
+  return { sx: Math.max(0, Math.min(v.videoWidth - sw, sx)), sy, sw, sh };
+}
+
+/** 영상(또는 그 일부)을 JPEG로. mirror면 좌우를 뒤집어 미리보기에서 본 방향 그대로 */
+function grab(v: HTMLVideoElement, mirror: boolean, crop?: { sx: number; sy: number; sw: number; sh: number }) {
+  const { sx, sy, sw, sh } = crop ?? { sx: 0, sy: 0, sw: v.videoWidth, sh: v.videoHeight };
+  const c = document.createElement('canvas');
+  c.width = Math.round(sw);
+  c.height = Math.round(sh);
+  const ctx = c.getContext('2d')!;
+  if (mirror) {
+    ctx.translate(c.width, 0);
+    ctx.scale(-1, 1);
+  }
+  ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.92);
+}
+
 /**
- * 어두운 촬영 화면 (Figma 459:1008 셀카 · 547:4958 면허증).
+ * 촬영 화면 (Figma 459:1008 셀카 · 547:4958 면허증). 카메라 영상이 화면 전체에 깔리고,
+ * 촬영 틀 밖은 반투명 검정으로 덮는다 (움직임이 보이도록). 틀 안의 부분이 찍힌다.
  * 디자인의 "자동으로 촬영돼요"는 검출 모델이 필요해 셔터를 눌러 찍는다. 카메라를 못 쓰면 파일업로드만 남긴다.
  */
 export function CameraCapture({ facing, frame, guide, tips, process, onDone, onBack }: CameraCaptureProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  /** 틀 밖까지 담은 전체 영상 (셀카 모발 전처리는 어깨까지 보이는 쪽이 낫다) */
+  const fullRef = useRef<string>(undefined);
+  const mirror = facing === 'user';
   const [phase, setPhase] = useState<Phase>('starting');
   const [shot, setShot] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -53,11 +91,11 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
     };
   }, [facing]);
 
-  const finish = async (blob: Blob, source: 'camera' | 'upload') => {
+  const finish = async (blob: Blob, source: 'camera' | 'upload', original: Blob = blob) => {
     setBusy(true);
     setError('');
     try {
-      onDone(await process(blob), { source, original: blob });
+      onDone(await process(blob), { source, original });
     } catch {
       setError('이 사진은 열 수 없어요. JPG나 PNG 사진으로 다시 올려 주세요.');
     } finally {
@@ -67,31 +105,45 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
 
   const capture = () => {
     const v = videoRef.current;
-    if (!v || !v.videoWidth) return;
-    const c = document.createElement('canvas');
-    c.width = v.videoWidth;
-    c.height = v.videoHeight;
-    c.getContext('2d')!.drawImage(v, 0, 0);
-    setShot(c.toDataURL('image/jpeg', 0.92));
+    const f = frameRef.current;
+    if (!v || !f || !v.videoWidth) return;
+    setShot(grab(v, mirror, frameCrop(v, f, mirror)));
+    fullRef.current = grab(v, mirror);
+    v.pause();
     setPhase('shot');
   };
 
+  const retake = () => {
+    void videoRef.current?.play();
+    setPhase('live');
+  };
+
+  const toBlob = async (dataUrl: string) => (await fetch(dataUrl)).blob();
+
+  const live = phase === 'live' || phase === 'shot';
   return (
-    <div className="camera">
+    <div className={`camera${live ? ' is-live' : ''}`}>
+      <video
+        ref={videoRef}
+        className={`camera__live${mirror ? ' is-mirror' : ''}`}
+        autoPlay
+        playsInline
+        muted
+        hidden={!live}
+      />
       <div className="camera__top">
         <BackButton light onClick={onBack} />
       </div>
       <p className="camera__guide">{phase === 'unavailable' ? '카메라를 쓸 수 없어요.\n파일업로드로 올려 주세요.' : guide}</p>
-      <div className="camera__frame" style={{ width: frame.width, height: frame.height }}>
-        <video
-          ref={videoRef}
-          className="camera__video"
-          autoPlay
-          playsInline
-          muted
-          hidden={phase !== 'live'}
-        />
-        {phase === 'shot' && shot && <img className="camera__video" src={shot} alt="찍은 사진" />}
+      <div
+        ref={frameRef}
+        className="camera__frame"
+        style={{
+          width: `min(${frame.width}px, 100%, calc((100dvh - ${RESERVED_HEIGHT}px) * ${frame.width / frame.height}))`,
+          aspectRatio: `${frame.width} / ${frame.height}`,
+        }}
+      >
+        {phase === 'shot' && shot && <img className="camera__shot" src={shot} alt="찍은 사진" />}
       </div>
       {tips}
       {error && (
@@ -102,10 +154,10 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
       <div className="camera__actions">
         {phase === 'shot' ? (
           <>
-            <Button variant="glass" onClick={() => setPhase('live')}>
+            <Button variant="glass" onClick={retake}>
               다시 찍기
             </Button>
-            <Button variant="light" disabled={busy} onClick={async () => shot && finish(await (await fetch(shot)).blob(), 'camera')}>
+            <Button variant="light" disabled={busy} onClick={async () => shot && finish(await toBlob(shot), 'camera', fullRef.current ? await toBlob(fullRef.current) : undefined)}>
               등록하기
             </Button>
           </>
