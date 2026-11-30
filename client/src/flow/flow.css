@@ -195,11 +195,6 @@
   object-fit: cover;
 }
 
-/* 전면 카메라는 거울처럼 보여 준다 (찍힌 사진은 좌우 그대로) */
-video.camera__video.is-mirror {
-  transform: scaleX(-1);
-}
-
 .camera__tips {
   width: 257px;
   margin: 34px 0 0;
