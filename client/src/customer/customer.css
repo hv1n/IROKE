@@ -204,10 +204,9 @@ button.card-row {
   cursor: pointer;
 }
 
+/* 목록 안에서 따로 스크롤하지 않고 시트 전체가 스크롤된다 (마지막 줄이 잘리지 않고 아래 여백이 보이도록) */
 .region-list {
   margin-top: 16px;
-  max-height: 40dvh;
-  overflow-y: auto;
 }
 
 .region-list .u-chip {

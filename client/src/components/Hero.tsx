@@ -19,7 +19,10 @@ const HEADLINE = ['혼자 고민하던 헤어스타일', 'IROKE와 함께', '시
 export function Hero({ actions }: { actions: ReactNode }) {
   return (
     <main className="hero">
-      <RingCarousel images={PROJECT_IMAGES} cardW={330} cardH={412} />
+      {/* 모바일에서는 글씨 위 남는 공간 안에서만 링을 그린다 (글씨를 덮지 않게, Figma 459:1032) */}
+      <div className="hero__ring">
+        <RingCarousel images={PROJECT_IMAGES} cardW={330} cardH={412} />
+      </div>
 
       <div className="hero__bottom">
         <div className="hero__intro">

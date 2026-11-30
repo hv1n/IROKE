@@ -206,6 +206,11 @@ button.pill {
 
 /* ---------- Hero ---------- */
 
+/* 데스크톱: 링은 페이지 전체 뒤에 깔린다. 모바일은 아래 미디어 쿼리에서 글씨 위 공간으로 한정 */
+.hero__ring {
+  display: contents;
+}
+
 .hero {
   flex: 1;
   display: flex;
@@ -376,21 +381,38 @@ button.pill {
   }
 
   .headline {
-    font-size: clamp(34px, 9.6vw, 40px);
+    font-size: clamp(28px, 8.2vw, 32px);
+    line-height: 1.22;
   }
 
   .hero {
-    padding-bottom: 16px;
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+
+  .hero__ring {
+    display: block;
+    position: relative;
+    flex: 1;
+    min-height: 200px;
+    margin: 0 calc(-1 * var(--gutter)) 8px;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 16px), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 16px), transparent);
+  }
+
+  /* 링 중심: 위로 약 220, 아래로 약 390 (배율 1 기준) */
+  .hero__ring .ring-stage {
+    top: 40%;
   }
 
   .hero__bottom {
     flex-direction: column;
     align-items: stretch;
-    gap: 18px;
+    gap: 28px;
   }
 
   .badge {
-    margin-bottom: 14px;
+    margin-bottom: 18px;
     font-size: 11px;
   }
 
