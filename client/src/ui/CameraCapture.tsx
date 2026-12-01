@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { BackButton } from './StepHeader';
 import { Button } from './Button';
 
@@ -11,6 +11,8 @@ interface CameraCaptureProps {
   /** 촬영 틀 크기 (px) */
   frame: { width: number; height: number };
   guide: ReactNode;
+  /** 촬영 틀 안에 겹쳐 보여 줄 가이드 (얼굴·어깨선 등). 촬영 중(live)에만 보인다 */
+  overlay?: ReactNode;
   tips: ReactNode;
   /** 사진(파일·촬영)을 서비스 규격으로 바꾼다 */
   process: (file: Blob) => Promise<string>;
@@ -20,7 +22,7 @@ interface CameraCaptureProps {
 }
 
 /** 촬영 틀 밖(문구·안내·버튼)에 쓰는 높이 (px). 화면이 낮으면 틀을 줄여 한 화면에 들어가게 한다 */
-const RESERVED_HEIGHT = 330;
+const RESERVED_HEIGHT = 310;
 
 /** 화면에 보이는 영상 중 el(촬영 틀) 아래 부분을 영상 픽셀 좌표로 (object-fit: cover, 거울 반전 반영) */
 function frameCrop(v: HTMLVideoElement, el: HTMLElement, mirror: boolean) {
@@ -53,11 +55,12 @@ function grab(v: HTMLVideoElement, mirror: boolean, crop?: { sx: number; sy: num
 }
 
 /**
- * 촬영 화면 (Figma 459:1008 셀카 · 547:4958 면허증). 카메라 영상이 화면 전체에 깔리고,
- * 촬영 틀 밖은 반투명 검정으로 덮는다 (움직임이 보이도록). 틀 안의 부분이 찍힌다.
- * 디자인의 "자동으로 촬영돼요"는 검출 모델이 필요해 셔터를 눌러 찍는다. 카메라를 못 쓰면 파일업로드만 남긴다.
+ * 촬영 화면 (Figma 459:1008 셀카 · 547:4958 면허증).
+ * 카메라 영상은 전체 화면 높이가 아니라 촬영 틀 크기에 맞춰 스케일한다(강제 2배 확대 방지).
+ * 촬영 틀 밖은 반투명 검정으로 덮고, 틀 안의 영역을 그대로 찍는다. 카메라를 못 쓰면 파일업로드만 남긴다.
  */
-export function CameraCapture({ facing, frame, guide, tips, process, onDone, onBack }: CameraCaptureProps) {
+export function CameraCapture({ facing, frame, guide, overlay, tips, process, onDone, onBack }: CameraCaptureProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -67,8 +70,25 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
   const mirror = facing === 'user';
   const [phase, setPhase] = useState<Phase>('starting');
   const [shot, setShot] = useState<string>();
+  const [videoBox, setVideoBox] = useState<CSSProperties>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  /** 카메라 영상이 촬영 틀만 덮도록 최소 배율로 맞춰 화각 손실을 없앤다 */
+  const fitVideo = useCallback(() => {
+    const root = rootRef.current;
+    const f = frameRef.current;
+    const v = videoRef.current;
+    if (!root || !f || !v || !v.videoWidth || !v.videoHeight) return;
+    const rr = root.getBoundingClientRect();
+    const fr = f.getBoundingClientRect();
+    const scale = Math.max(fr.width / v.videoWidth, fr.height / v.videoHeight);
+    const w = v.videoWidth * scale;
+    const h = v.videoHeight * scale;
+    const left = fr.left - rr.left + (fr.width - w) / 2;
+    const top = fr.top - rr.top + (fr.height - h) / 2;
+    setVideoBox({ left, top, width: w, height: h });
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -76,11 +96,18 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
       setPhase('unavailable');
       return;
     }
+    // 1:1 정사각형 제약을 두지 않아 기기 카메라의 원래 넓은 화각을 그대로 받는다
     navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1600 }, height: { ideal: 1600 } }, audio: false })
+      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1440 } }, audio: false })
       .then((stream) => {
         if (!alive) return stream.getTracks().forEach((t) => t.stop());
         streamRef.current = stream;
+        const track = stream.getVideoTracks()[0];
+        // 하드웨어 줌 지원 기기(광각 렌즈 등)는 최소 배율로 시작해 얼굴이 너무 크게 잡히지 않게 한다
+        const caps = track?.getCapabilities?.() as { zoom?: { min?: number } } | undefined;
+        if (track && typeof caps?.zoom?.min === 'number') {
+          track.applyConstraints({ advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet] }).catch(() => undefined);
+        }
         if (videoRef.current) videoRef.current.srcObject = stream;
         setPhase('live');
       })
@@ -90,6 +117,14 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
       streamRef.current?.getTracks().forEach((t) => t.stop());
     };
   }, [facing]);
+
+  useLayoutEffect(() => {
+    fitVideo();
+    const ro = new ResizeObserver(fitVideo);
+    if (rootRef.current) ro.observe(rootRef.current);
+    if (frameRef.current) ro.observe(frameRef.current);
+    return () => ro.disconnect();
+  }, [fitVideo, phase]);
 
   const finish = async (blob: Blob, source: 'camera' | 'upload', original: Blob = blob) => {
     setBusy(true);
@@ -123,14 +158,16 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
 
   const live = phase === 'live' || phase === 'shot';
   return (
-    <div className={`camera${live ? ' is-live' : ''}`}>
+    <div ref={rootRef} className={`camera${live ? ' is-live' : ''}`}>
       <video
         ref={videoRef}
         className={`camera__live${mirror ? ' is-mirror' : ''}`}
+        style={videoBox}
         autoPlay
         playsInline
         muted
         hidden={!live}
+        onLoadedMetadata={fitVideo}
       />
       <div className="camera__top">
         <BackButton light onClick={onBack} />
@@ -150,6 +187,7 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
             <span>카메라를 켜고 있어요…</span>
           </div>
         )}
+        {phase === 'live' && overlay}
         {phase === 'shot' && shot && <img className="camera__shot" src={shot} alt="찍은 사진" />}
       </div>
       {tips}
