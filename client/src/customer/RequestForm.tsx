@@ -95,69 +95,80 @@ export function RequestForm() {
         <>
           {error && <Notice tone="error">{error}</Notice>}
           <Button disabled={!ready || busy} onClick={submit}>
-            {editing ? '수정 반영하기' : '요청 올리기 →'}
+            {busy ? (editing ? '수정 중…' : '요청 올리는 중…') : editing ? '수정 반영하기' : '요청 올리기 →'}
           </Button>
         </>
       }
     >
       <ScreenTitle title="어디서 시술 받고 싶나요?" sub="지역과 조건을 정하면 가능한 디자이너가 응답해요." />
-      {!editing && cards.length > 1 && (
-        <button type="button" className="text-icon-button req-swap" onClick={() => navigate(`/designer-request/cards?card=${picked!.generationId}`)}>
-          <img src={exchangeIcon} alt="" />
-          카드 바꾸기
-        </button>
+      {editing && !existing && !error ? (
+        <p className="flow-loading" role="status">
+          <span className="u-spinner" aria-hidden="true" />
+          요청 내용을 불러오고 있어요
+        </p>
+      ) : (
+        <>
+          {!editing && cards.length > 1 && (
+            <div className="req-swap-bar">
+              <button type="button" className="text-icon-button req-swap" onClick={() => navigate(`/designer-request/cards?card=${picked!.generationId}`)}>
+                <img src={exchangeIcon} alt="" />
+                카드 바꾸기
+              </button>
+            </div>
+          )}
+          {card && <RequestCardRow image={image} styleTag={card.styleTag} summary={hairSummary(card.profile)} />}
+
+          <section className="req-section">
+            <h2 className="section-title">시술 지역</h2>
+            <button type="button" className="add-row" disabled={full} onClick={() => setSheet(true)}>
+              <span aria-hidden="true">+</span>
+              {full ? `지역은 ${MARKETPLACE_LIMITS.regionsMax}곳까지 고를 수 있어요` : '지역 추가하기'}
+            </button>
+            {regions.length > 0 && (
+              <div className="u-chips req-regions">
+                <RegionChips regions={regions} onChange={setRegions} />
+              </div>
+            )}
+          </section>
+
+          <section className="req-section">
+            <h2 className="section-title">희망 시기</h2>
+            <div className="req-chips">
+              <ChipSelect label="희망 시기" value={timing} options={TIMING_OPTIONS} onChange={setTiming} />
+            </div>
+          </section>
+
+          <section className="req-section">
+            <h2 className="section-title">희망 예산대</h2>
+            <div className="req-chips">
+              <ChipSelect label="희망 예산대" value={budget} options={BUDGET_OPTIONS} onChange={setBudget} />
+            </div>
+          </section>
+
+          <section className="scope-box">
+            <p className="scope-box__title">
+              <img src={infoBlue} alt="" width={25} height={19} />
+              공개범위
+            </p>
+            <p className="scope-box__text">
+              <b>게시판 목록:</b> 모발 정보 · 요청 · 난이도 · 예산대만
+              <br />
+              <b>얼굴을 가린 시안:</b> 인증된 디자이너만
+              <br />
+              7일 뒤 마감되면 시안은 자동 비공개
+              <br />
+              원본 셀카는 올리지 않아요
+            </p>
+            {!editing && (
+              <div className="scope-box__consent">
+                <Checkbox checked={consent} onChange={setConsent}>
+                  <strong>[필수]</strong> 얼굴을 가린 AI 시안과 모발 정보를 IROKE 서버에 올리는 데 동의해요
+                </Checkbox>
+              </div>
+            )}
+          </section>
+        </>
       )}
-      {card && <RequestCardRow image={image} styleTag={card.styleTag} summary={hairSummary(card.profile)} />}
-
-      <section className="req-section">
-        <h2 className="section-title">시술 지역</h2>
-        <button type="button" className="add-row" disabled={full} onClick={() => setSheet(true)}>
-          <span aria-hidden="true">+</span>
-          {full ? `지역은 ${MARKETPLACE_LIMITS.regionsMax}곳까지 고를 수 있어요` : '지역 추가하기'}
-        </button>
-        {regions.length > 0 && (
-          <div className="u-chips req-regions">
-            <RegionChips regions={regions} onChange={setRegions} />
-          </div>
-        )}
-      </section>
-
-      <section className="req-section">
-        <h2 className="section-title">희망 시기</h2>
-        <div className="req-chips">
-          <ChipSelect label="희망 시기" value={timing} options={TIMING_OPTIONS} onChange={setTiming} />
-        </div>
-      </section>
-
-      <section className="req-section">
-        <h2 className="section-title">희망 예산대</h2>
-        <div className="req-chips">
-          <ChipSelect label="희망 예산대" value={budget} options={BUDGET_OPTIONS} onChange={setBudget} />
-        </div>
-      </section>
-
-      <section className="scope-box">
-        <p className="scope-box__title">
-          <img src={infoBlue} alt="" width={25} height={19} />
-          공개범위
-        </p>
-        <p className="scope-box__text">
-          <b>게시판 목록:</b> 모발 정보 · 요청 · 난이도 · 예산대만
-          <br />
-          <b>얼굴을 가린 시안:</b> 인증된 디자이너만
-          <br />
-          7일 뒤 마감되면 시안은 자동 비공개
-          <br />
-          원본 셀카는 올리지 않아요
-        </p>
-        {!editing && (
-          <div className="scope-box__consent">
-            <Checkbox checked={consent} onChange={setConsent}>
-              <strong>[필수]</strong> 얼굴을 가린 AI 시안과 모발 정보를 IROKE 서버에 올리는 데 동의해요
-            </Checkbox>
-          </div>
-        )}
-      </section>
 
       <RegionSheet open={sheet} onClose={() => setSheet(false)} regions={regions} onChange={setRegions} title="시술 지역 추가" />
     </AppScreen>

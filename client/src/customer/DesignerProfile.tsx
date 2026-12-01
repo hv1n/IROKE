@@ -67,88 +67,97 @@ export function DesignerProfile() {
     >
       <ScreenTitle title="디자이너 프로필" />
       {error && <Notice tone="error">{error}</Notice>}
-      {profile && (
-        <section className="designer-card">
-          <Avatar size={77} />
-          <div>
-            <p className="designer-card__name">
-              {profile.nickname} <GradeBadge count={profile.verifiedWorkCount} temperature={profile.temperature} disputes={profile.recentDisputes90d} showCount={false} />
-            </p>
-            <p className="designer-card__shop">
-              {profile.shopName} · {profile.area}
-            </p>
-            {profile.instagram && (
-              <p className="designer-card__insta">
-                <img src={instagram} alt="인스타그램" width={15} height={15} />
-                {profile.instagram}
-              </p>
-            )}
-          </div>
-        </section>
-      )}
-
-      <div className="u-chips designer-tabs" role="tablist">
-        {tabs.map(([key, label]) => (
-          <button key={key} type="button" role="tab" aria-selected={tab === key} className={`u-chip${tab === key ? ' is-on' : ''}`} onClick={() => setTab(key)}>
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === 'verified' && canMatch && (
-        <div className="u-chips similar-filter">
-          <button type="button" aria-pressed={similar} className={`u-chip${similar ? ' is-on' : ''}`} onClick={() => setSimilar((v) => !v)}>
-            {similar ? '✓ ' : ''}내 모발 조건과 비슷한 작업만
-          </button>
-        </div>
-      )}
-      {tab !== 'reviews' && (
-        <ul className="work-list">
-          {shown.length === 0 && (
-            <li className="empty">{tab === 'verified' && similar ? (similarItems ? '내 모발 조건(기장·모질)과 비슷한 작업물이 아직 없어요.' : '불러오고 있어요.') : '아직 작업물이 없어요.'}</li>
-          )}
-          {shown.map((w) => (
-            <li key={w.id} className="work-card">
-              <div className="work-card__shots">
-                {w.source === 'verified' && (
-                  <figure>
-                    <Thumb src={null} alt="시술 전 카드" label="모발 카드" />
-                    <figcaption>시술 전 카드</figcaption>
-                  </figure>
+      {!profile && !error ? (
+        <p className="flow-loading" role="status">
+          <span className="u-spinner" aria-hidden="true" />
+          프로필을 불러오고 있어요
+        </p>
+      ) : (
+        <>
+          {profile && (
+            <section className="designer-card">
+              <Avatar size={77} />
+              <div>
+                <p className="designer-card__name">
+                  {profile.nickname} <GradeBadge count={profile.verifiedWorkCount} temperature={profile.temperature} disputes={profile.recentDisputes90d} showCount={false} />
+                </p>
+                <p className="designer-card__shop">
+                  {profile.shopName} · {profile.area}
+                </p>
+                {profile.instagram && (
+                  <p className="designer-card__insta">
+                    <img src={instagram} alt="인스타그램" width={15} height={15} />
+                    {profile.instagram}
+                  </p>
                 )}
-                {w.source === 'verified' && (
-                  <figure>
-                    <Thumb src={w.designImageUrl} alt="요청 시안" />
-                    <figcaption>요청 시안</figcaption>
-                  </figure>
-                )}
-                <figure>
-                  <Thumb src={w.resultImageUrl} alt="실제 결과" />
-                  <figcaption>실제 결과</figcaption>
-                </figure>
               </div>
-              <p className="work-card__title">
-                {w.styleTag}
-                {w.treatmentType && ` · ${TREATMENT_LABELS[w.treatmentType]}`}
-              </p>
-              {w.beforeCard && <p className="work-card__tags">{hairSummary(w.beforeCard)}</p>}
-            </li>
-          ))}
-        </ul>
-      )}
+            </section>
+          )}
 
-      {tab === 'reviews' && (
-        <ul className="review-list">
-          {reviews.length === 0 && <li className="empty">아직 후기가 없어요.</li>}
-          {reviews.map((r, i) => (
-            <li key={i} className="review-card">
-              <p className="review-card__meta">
-                결과 {SATISFACTION[r.satisfaction]} · {r.createdAt.slice(0, 10).replaceAll('-', '.')}
-              </p>
-              {r.text && <p className="review-card__text">{r.text}</p>}
-            </li>
-          ))}
-        </ul>
+          <div className="u-chips designer-tabs" role="tablist">
+            {tabs.map(([key, label]) => (
+              <button key={key} type="button" role="tab" aria-selected={tab === key} className={`u-chip${tab === key ? ' is-on' : ''}`} onClick={() => setTab(key)}>
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {tab === 'verified' && canMatch && (
+            <div className="u-chips similar-filter">
+              <button type="button" aria-pressed={similar} className={`u-chip${similar ? ' is-on' : ''}`} onClick={() => setSimilar((v) => !v)}>
+                {similar ? '✓ ' : ''}내 모발 조건과 비슷한 작업만
+              </button>
+            </div>
+          )}
+          {tab !== 'reviews' && (
+            <ul className="work-list">
+              {shown.length === 0 && (
+                <li className="empty">{tab === 'verified' && similar ? (similarItems ? '내 모발 조건(기장·모질)과 비슷한 작업물이 아직 없어요.' : '불러오고 있어요.') : '아직 작업물이 없어요.'}</li>
+              )}
+              {shown.map((w) => (
+                <li key={w.id} className="work-card">
+                  <div className="work-card__shots">
+                    {w.source === 'verified' && (
+                      <figure>
+                        <Thumb src={null} alt="시술 전 카드" label="모발 카드" />
+                        <figcaption>시술 전 카드</figcaption>
+                      </figure>
+                    )}
+                    {w.source === 'verified' && (
+                      <figure>
+                        <Thumb src={w.designImageUrl} alt="요청 시안" />
+                        <figcaption>요청 시안</figcaption>
+                      </figure>
+                    )}
+                    <figure>
+                      <Thumb src={w.resultImageUrl} alt="실제 결과" />
+                      <figcaption>실제 결과</figcaption>
+                    </figure>
+                  </div>
+                  <p className="work-card__title">
+                    {w.styleTag}
+                    {w.treatmentType && ` · ${TREATMENT_LABELS[w.treatmentType]}`}
+                  </p>
+                  {w.beforeCard && <p className="work-card__tags">{hairSummary(w.beforeCard)}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {tab === 'reviews' && (
+            <ul className="review-list">
+              {reviews.length === 0 && <li className="empty">아직 후기가 없어요.</li>}
+              {reviews.map((r, i) => (
+                <li key={i} className="review-card">
+                  <p className="review-card__meta">
+                    결과 {SATISFACTION[r.satisfaction]} · {r.createdAt.slice(0, 10).replaceAll('-', '.')}
+                  </p>
+                  {r.text && <p className="review-card__text">{r.text}</p>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
       )}
 
       <AcceptSheet response={accepting ? response : null} onClose={() => setAccepting(false)} />

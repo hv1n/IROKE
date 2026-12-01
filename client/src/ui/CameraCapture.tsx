@@ -114,6 +114,7 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
   };
 
   const retake = () => {
+    setError('');
     void videoRef.current?.play();
     setPhase('live');
   };
@@ -143,6 +144,12 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
           aspectRatio: `${frame.width} / ${frame.height}`,
         }}
       >
+        {phase === 'starting' && (
+          <div className="camera__status" role="status">
+            <span className="u-spinner" aria-hidden="true" />
+            <span>카메라를 켜고 있어요…</span>
+          </div>
+        )}
         {phase === 'shot' && shot && <img className="camera__shot" src={shot} alt="찍은 사진" />}
       </div>
       {tips}
@@ -154,19 +161,23 @@ export function CameraCapture({ facing, frame, guide, tips, process, onDone, onB
       <div className="camera__actions">
         {phase === 'shot' ? (
           <>
-            <Button variant="glass" onClick={retake}>
+            <Button variant="glass" disabled={busy} onClick={retake}>
               다시 찍기
             </Button>
             <Button variant="light" disabled={busy} onClick={async () => shot && finish(await toBlob(shot), 'camera', fullRef.current ? await toBlob(fullRef.current) : undefined)}>
-              등록하기
+              {busy ? '처리 중…' : '등록하기'}
             </Button>
           </>
+        ) : phase === 'unavailable' ? (
+          <Button variant="light" disabled={busy} onClick={() => fileRef.current?.click()}>
+            {busy ? '처리 중…' : '파일업로드'}
+          </Button>
         ) : (
           <>
             <Button variant="glass" disabled={busy} onClick={() => fileRef.current?.click()}>
-              파일업로드
+              {busy ? '처리 중…' : '파일업로드'}
             </Button>
-            <Button variant="light" onClick={capture} disabled={phase !== 'live'}>
+            <Button variant="light" onClick={capture} disabled={phase !== 'live' || busy}>
               촬영하기
             </Button>
           </>

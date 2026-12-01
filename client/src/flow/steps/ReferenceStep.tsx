@@ -21,9 +21,13 @@ export function ReferenceStep() {
       title={'하고 싶은 헤어스타일을\n업로드 해주세요.'}
       sub={'사진을 올리면 AI가 헤어스타일을 분석해요.\n얼굴·모질은 빼고 컷·형태·앞머리만 참고해요.'}
       bottom={
-        <Button disabled={!state.reference} onClick={() => navigate('/flow/style')}>
-          다음
-        </Button>
+        state.reference ? (
+          <Button onClick={() => navigate('/flow/style')}>다음</Button>
+        ) : (
+          <Button disabled={picker.busy} onClick={picker.open}>
+            {picker.busy ? '사진을 준비하고 있어요…' : '레퍼런스 사진 올리기'}
+          </Button>
+        )
       }
     >
       <div className="flow-photo">

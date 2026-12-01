@@ -23,6 +23,7 @@ export function Calendar({ value, max, onChange }: CalendarProps) {
   const start = new Date(y, m, 1 - month.getDay());
   const weeks = Math.ceil((month.getDay() + new Date(y, m + 1, 0).getDate()) / 7);
   const days = Array.from({ length: weeks * 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i));
+  const todayKey = iso(new Date());
   const nextDisabled = Boolean(max && iso(new Date(y, m + 1, 1)) > max);
 
   return (
@@ -49,14 +50,16 @@ export function Calendar({ value, max, onChange }: CalendarProps) {
           const out = d.getMonth() !== m;
           const future = Boolean(max && key > max);
           const on = key === value;
+          const isToday = key === todayKey;
           return (
             <button
               key={key}
               type="button"
-              className={`u-cal__day${out ? ' is-out' : ''}${on ? ' is-on' : ''}`}
+              className={`u-cal__day${out ? ' is-out' : ''}${isToday ? ' is-today' : ''}${on ? ' is-on' : ''}`}
               disabled={future}
               aria-pressed={on}
-              aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일`}
+              aria-current={isToday ? 'date' : undefined}
+              aria-label={`${d.getMonth() + 1}월 ${d.getDate()}일${isToday ? ' (오늘)' : ''}`}
               onClick={() => {
                 if (out) setMonth(new Date(d.getFullYear(), d.getMonth(), 1));
                 onChange(key);

@@ -9,10 +9,15 @@ import { gradeOf } from './grade';
 /** 뒤로 버튼만 있는 머리 (단계 표시 없는 화면) */
 export function PlainHeader({ onBack, end, light }: { onBack?: () => void; end?: ReactNode; light?: boolean }) {
   const navigate = useNavigate();
+  const goBack = () => {
+    const idx = (window.history.state as { idx?: number } | null)?.idx;
+    if (typeof idx === 'number' && idx > 0) navigate(-1);
+    else navigate('/');
+  };
   return (
     <header className="step-header plain-header">
       <div className="step-header__top">
-        <BackButton onClick={onBack ?? (() => navigate(-1))} light={light} />
+        <BackButton onClick={onBack ?? goBack} light={light} />
         {end}
       </div>
     </header>

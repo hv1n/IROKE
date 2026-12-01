@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { MARKETPLACE_LIMITS } from '@iroke/shared';
-import { BottomSheet, ChipSelect } from '../ui';
+import { BottomSheet, Button, ChipSelect } from '../ui';
 import chipRemove from '../ui/assets/chip-remove.svg';
 import { REGIONS } from './regions';
 
@@ -27,7 +27,21 @@ export function RegionSheet({ open, onClose, regions, onChange, title = '지역 
   const [city, setCity] = useState('서울');
   const full = regions.length >= MARKETPLACE_LIMITS.regionsMax;
   return (
-    <BottomSheet open={open} onClose={onClose} title={title}>
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={
+        <>
+          {title} <span className="region-sheet__count">{regions.length}/{MARKETPLACE_LIMITS.regionsMax}</span>
+        </>
+      }
+      footer={regions.length > 0 ? <Button onClick={onClose}>완료</Button> : undefined}
+    >
+      {regions.length > 0 && (
+        <div className="u-chips region-sheet__picked">
+          <RegionChips regions={regions} onChange={onChange} />
+        </div>
+      )}
       <ChipSelect label="시·도" value={city} options={CITY_OPTIONS} onChange={setCity} />
       <div className="u-chips region-list" role="group" aria-label={`${city} 시·군·구`}>
         {REGIONS[city]!.map((d) => {
