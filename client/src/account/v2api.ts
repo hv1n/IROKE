@@ -76,6 +76,8 @@ interface CallInit {
   token?: string | null;
 }
 
+const DEFAULT_TIMEOUT_MS = 20_000;
+
 async function call<T>(path: string, init: CallInit = {}): Promise<T> {
   if (!API_V2_URL) throw new V2Error(0, 'not_configured', '지금은 이 기능을 쓸 수 없어요.');
   const token = init.token === undefined ? tokenSource() : init.token;
@@ -88,17 +90,22 @@ async function call<T>(path: string, init: CallInit = {}): Promise<T> {
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
     });
-  } catch {
+  } catch (err) {
+    if ((err as Error).name === 'TimeoutError') {
+      throw new V2Error(0, 'timeout', '서버 응답이 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.');
+    }
     throw new V2Error(0, 'network', '서버에 연결하지 못했어요. 잠시 후 다시 시도해 주세요.');
   }
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => null)) as { code?: string; error?: string; fields?: Record<string, string> } | null;
   if (!res.ok) {
     // 저장된 토큰이 만료·무효 → 로그아웃 (로그인 시도 자체의 401은 제외)
-    if (res.status === 401 && token && init.token === undefined) onUnauthorized();
+    if (res.status === 401 && init.token === undefined) onUnauthorized();
     if (import.meta.env.DEV) console.warn(`[api] ${init.method ?? 'GET'} ${path} → ${res.status}`, data);
-    throw new V2Error(res.status, data?.code ?? 'server_error', friendly(res.status, data?.code, data?.fields), data?.fields);
+    const code = data?.code ?? (res.status === 413 ? 'payload_too_large' : 'server_error');
+    throw new V2Error(res.status, code, friendly(res.status, code, data?.fields), data?.fields);
   }
   return data as T;
 }

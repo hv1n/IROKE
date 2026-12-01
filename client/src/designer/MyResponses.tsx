@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { DesignerResponseItem, DesignerResponseTab, PromiseKept } from '@iroke/shared';
 import { dday, priceText } from '../customer/labels';
@@ -39,29 +39,46 @@ export function MyResponses() {
   const navigate = useNavigate();
   const location = useLocation();
   const sent = (location.state as { sent?: boolean } | null)?.sent;
-  const [items, setItems] = useState<DesignerResponseItem[] | null>(null);
-  const [counts, setCounts] = useState<Record<DesignerResponseTab, number> | null>(null);
+  const [allItems, setAllItems] = useState<Record<DesignerResponseTab, DesignerResponseItem[]> | null>(null);
   const [completing, setCompleting] = useState<DesignerResponseItem | null>(null);
   const [reviewing, setReviewing] = useState<DesignerResponseItem | null>(null);
   const [promise, setPromise] = useState<PromiseKept | null>(null);
   const shots = useResultPhotos(2);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const reqSeq = useRef(0);
 
   const reload = useCallback(async () => {
+    const seq = ++reqSeq.current;
     setError('');
     try {
-      const [list, cnt] = await Promise.all([designerApi.listMyResponses(tab), designerApi.counts()]);
-      setItems(list);
-      setCounts(cnt);
+      const next = await designerApi.listAllMyResponses();
+      if (seq !== reqSeq.current) return;
+      setAllItems(next);
     } catch (e) {
+      if (seq !== reqSeq.current) return;
       setError((e as Error).message);
     }
-  }, [tab]);
+  }, []);
   useEffect(() => {
-    setItems(null);
     void reload();
   }, [reload]);
+
+  const items = allItems ? allItems[tab] : null;
+  const counts = allItems
+    ? { pending: allItems.pending.length, in_progress: allItems.in_progress.length, done: allItems.done.length }
+    : null;
+
+  const closeCompleting = () => {
+    setCompleting(null);
+    shots.reset();
+    setError('');
+  };
+  const closeReviewing = () => {
+    setReviewing(null);
+    setPromise(null);
+    setError('');
+  };
 
   return (
     <AppScreen header={<PlainHeader onBack={() => navigate('/pro/my')} />} tabBar={<TabBar active="my" links={DESIGNER_TABS} labels={DESIGNER_TAB_LABELS} />}>
@@ -110,6 +127,7 @@ export function MyResponses() {
                 <Button
                   size="md"
                   onClick={() => {
+                    shots.reset();
                     setError('');
                     setCompleting(i);
                   }}
@@ -124,6 +142,7 @@ export function MyResponses() {
                       size="md"
                       variant="secondary"
                       onClick={() => {
+                        setPromise(null);
                         setError('');
                         setReviewing(i);
                       }}
@@ -145,7 +164,7 @@ export function MyResponses() {
 
       <BottomSheet
         open={Boolean(completing)}
-        onClose={() => setCompleting(null)}
+        onClose={closeCompleting}
         title="시술 완료 요청"
         footer={
           <Button
@@ -156,8 +175,7 @@ export function MyResponses() {
               setError('');
               try {
                 await designerApi.requestComplete(completing.match.id, shots.selected);
-                setCompleting(null);
-                shots.reset();
+                closeCompleting();
                 await reload();
               } catch (e) {
                 setError((e as Error).message);
@@ -197,7 +215,7 @@ export function MyResponses() {
 
       <BottomSheet
         open={Boolean(reviewing)}
-        onClose={() => setReviewing(null)}
+        onClose={closeReviewing}
         title="손님은 약속을 지켰나요?"
         footer={
           <Button
@@ -208,8 +226,7 @@ export function MyResponses() {
               setError('');
               try {
                 await designerApi.reviewCustomer(reviewing.match.id, promise);
-                setReviewing(null);
-                setPromise(null);
+                closeReviewing();
                 await reload();
               } catch (e) {
                 setError((e as Error).message);

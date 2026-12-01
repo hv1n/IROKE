@@ -4,12 +4,13 @@ import type { ResponseCard } from '@iroke/shared';
 import { BottomSheet, Button, Notice } from '../ui';
 import { AVAILABILITY_LABELS, priceText } from './labels';
 import { customerApi } from './api';
+import { saveBookingUrl } from './local';
 
 /**
  * 요청내역 - 디자이너확정버튼 (Figma 547:4169).
  * 수락하면 예약 링크를 새 탭으로 연다 (await 뒤 window.open은 막힐 수 있어 먼저 빈 탭을 연다).
  */
-export function AcceptSheet({ response, onClose }: { response: ResponseCard | null; onClose: () => void }) {
+export function AcceptSheet({ response, onClose, onAccepted }: { response: ResponseCard | null; onClose: () => void; onAccepted?: () => void }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -21,6 +22,12 @@ export function AcceptSheet({ response, onClose }: { response: ResponseCard | nu
     setBookingUrl(null);
   }, [r?.id]);
 
+  const handleClose = () => {
+    const accepted = Boolean(bookingUrl);
+    onClose();
+    if (accepted) onAccepted?.();
+  };
+
   const accept = async () => {
     if (!r) return;
     const tab = window.open('', '_blank');
@@ -28,6 +35,7 @@ export function AcceptSheet({ response, onClose }: { response: ResponseCard | nu
     setError('');
     try {
       const res = await customerApi.acceptResponse(r.id);
+      saveBookingUrl(res.matchId, res.bookingUrl);
       if (tab) {
         tab.opener = null;
         tab.location.href = res.bookingUrl;
@@ -48,7 +56,7 @@ export function AcceptSheet({ response, onClose }: { response: ResponseCard | nu
   return (
     <BottomSheet
       open={Boolean(r)}
-      onClose={onClose}
+      onClose={handleClose}
       handle
       title={
         r && (

@@ -105,7 +105,7 @@ export function ProfileStep() {
   const [draftType, setDraftType] = useState<TreatmentType>('color');
   const [draftDate, setDraftDate] = useState<string>();
   const { selfie, profile, analysis, hairRecord } = state;
-  const { saveHairProfile } = useAuth();
+  const { user, saveHairProfile } = useAuth();
 
   /** AI 분석. 결과는 초안이 되고, 시술 이력은 유지된다 (setAnalysis). 화면을 떠나면 결과를 버린다. */
   const analyze = useCallback(
@@ -194,7 +194,7 @@ export function ProfileStep() {
   const confirm = () => {
     const profileSource = confirmProfile(analysis, profile);
     dispatch({ type: 'confirmProfile', profileSource });
-    saveProfile({ profile, confirmedAt: profileSource.confirmedAt });
+    saveProfile({ profile, confirmedAt: profileSource.confirmedAt, ...(user ? { ownerId: user.id } : {}) });
     // AI 원본 추정값 + 고친 항목 기록 (실패해도 진행은 막지 않는다). 분류기가 켜져 있으면 분석 피드백도
     const feedback = hairRecord && {
       captureMethod: state.selfieSource ?? 'camera',
@@ -204,7 +204,8 @@ export function ProfileStep() {
     api.confirmProfile({ profile, profileSource, ...(feedback ? { feedback } : {}) }).catch(() => undefined);
     // 로그인했으면 서버 모발 프로필에도 저장 (디자이너 구하기·다음 방문에 쓴다)
     saveHairProfile({ profile, profileSource });
-    navigate(selfie ? '/flow/reference' : '/start');
+    const returnTo = params.get('returnTo');
+    navigate(returnTo && returnTo.startsWith('/') ? returnTo : selfie ? '/flow/reference' : '/start');
   };
 
   const saved = state.profileOrigin === 'saved' ? loadSavedProfile() : null;
@@ -249,7 +250,14 @@ export function ProfileStep() {
         title={'모발 상태가 맞는지\n확인해주세요.'}
         sub={sub}
         bottom={
-          <Button disabled={blockedPart1} onClick={() => setParams({ part: '2' })}>
+          <Button
+            disabled={blockedPart1}
+            onClick={() => {
+              const next = new URLSearchParams(params);
+              next.set('part', '2');
+              setParams(next);
+            }}
+          >
             다음
           </Button>
         }
@@ -297,7 +305,11 @@ export function ProfileStep() {
       step={1}
       title={'모발 상태가 맞는지\n확인해주세요.'}
       sub={sub}
-      onBack={() => setParams({})}
+      onBack={() => {
+        const next = new URLSearchParams(params);
+        next.delete('part');
+        setParams(next, { replace: true });
+      }}
       bottom={
         <Button disabled={blockedPart2 || missingDate} onClick={confirm}>
           이 내용으로 확인 →

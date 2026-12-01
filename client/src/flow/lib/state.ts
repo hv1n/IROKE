@@ -101,11 +101,16 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
     case 'confirmProfile':
       return state.profile ? { ...state, profileSource: action.profileSource } : state;
     case 'setReference':
-      return { ...state, reference: action.reference, referenceId: action.referenceId, styleAnalysis: undefined, styleTag: undefined, styleSource: undefined };
+      return { ...state, reference: action.reference, referenceId: action.referenceId, styleAnalysis: undefined, styleTag: undefined, styleSource: undefined, requestNote: undefined };
     case 'setStyleAnalysis':
       return { ...state, styleAnalysis: action.styleAnalysis };
     case 'chooseStyle':
-      return { ...state, styleTag: action.styleTag, styleSource: action.styleSource };
+      return {
+        ...state,
+        styleTag: action.styleTag,
+        styleSource: action.styleSource,
+        ...(action.styleTag !== state.styleTag ? { requestNote: undefined } : {}),
+      };
     case 'addGeneration':
       return {
         ...state,
@@ -118,12 +123,13 @@ export function flowReducer(state: FlowState, action: FlowAction): FlowState {
   }
 }
 
-/** 시안 입력이 같은지 판단하는 키: 셀카·레퍼런스·스타일명·프로필·프롬프트 버전 */
+/** 시안 입력이 같은지 판단하는 키: 셀카·레퍼런스·스타일명·출처(비슷한 스타일 여부)·프로필·프롬프트 버전 */
 export function inputKey(state: FlowState, promptVersion: PromptVersion): string | null {
-  const { selfieId, referenceId, styleTag, profile } = state;
+  const { selfieId, referenceId, styleTag, styleSource, profile } = state;
   if (!selfieId || !referenceId || !styleTag || !profile) return null;
   const p = [profile.length, profile.texture, profile.density, profile.damage, profile.currentLevel ?? null, profile.history.map((t) => [t.type, t.date])];
-  return JSON.stringify([selfieId, referenceId, styleTag, p, promptVersion]);
+  const mode = styleSource?.chosen === 'similar' ? ['similar', styleSource.similarIndex ?? null] : 'ref';
+  return JSON.stringify([selfieId, referenceId, styleTag, mode, p, promptVersion]);
 }
 
 /** 현재 입력으로 만든, 아직 유효한 시안 */

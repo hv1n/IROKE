@@ -64,17 +64,20 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 
 /** 서버 타임아웃(60초)보다 조금 길게 기다린다 */
 const GENERATION_CLIENT_TIMEOUT_MS = 75_000;
+const ANALYSIS_CLIENT_TIMEOUT_MS = 35_000;
+const DEFAULT_CLIENT_TIMEOUT_MS = 10_000;
 
 export const api = {
-  status: () => request<StatusResponse>('GET', '/status'),
+  status: () => request<StatusResponse>('GET', '/status', undefined, AbortSignal.timeout(DEFAULT_CLIENT_TIMEOUT_MS)),
   analyzeHair: (image: string, signal?: AbortSignal) =>
-    request<HairAnalysis>('POST', '/analysis/hair', { image } satisfies AnalyzeRequest, signal),
+    request<HairAnalysis>('POST', '/analysis/hair', { image } satisfies AnalyzeRequest, signal ?? AbortSignal.timeout(ANALYSIS_CLIENT_TIMEOUT_MS)),
   mergeHair: (body: HairMergeRequest) => request<HairMergeResponse>('POST', '/analysis/hair/merge', body, AbortSignal.timeout(15_000)),
   analyzeStyle: (image: string, signal?: AbortSignal) =>
-    request<StyleAnalysis>('POST', '/analysis/style', { image } satisfies AnalyzeRequest, signal),
-  confirmProfile: (body: ProfileConfirmationRequest) => request<void>('POST', '/profile-confirmations', body),
-  generate: (body: GenerationRequest) =>
-    request<GenerationResponse>('POST', '/generations', body, AbortSignal.timeout(GENERATION_CLIENT_TIMEOUT_MS)),
+    request<StyleAnalysis>('POST', '/analysis/style', { image } satisfies AnalyzeRequest, signal ?? AbortSignal.timeout(ANALYSIS_CLIENT_TIMEOUT_MS)),
+  confirmProfile: (body: ProfileConfirmationRequest) =>
+    request<void>('POST', '/profile-confirmations', body, AbortSignal.timeout(DEFAULT_CLIENT_TIMEOUT_MS)),
+  generate: (body: GenerationRequest, signal?: AbortSignal) =>
+    request<GenerationResponse>('POST', '/generations', body, signal ?? AbortSignal.timeout(GENERATION_CLIENT_TIMEOUT_MS)),
   reportTiming: (generationId: string, body: GenerationTimingRequest) =>
-    request<void>('PATCH', `/generations/${encodeURIComponent(generationId)}`, body),
+    request<void>('PATCH', `/generations/${encodeURIComponent(generationId)}`, body, AbortSignal.timeout(DEFAULT_CLIENT_TIMEOUT_MS)),
 };

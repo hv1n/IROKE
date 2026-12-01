@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { Navigate, Outlet, useNavigate } from 'react-router';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router';
 import { FlowProvider, useFlow } from './FlowProvider';
 import { STEPS, blockingStep } from './lib/steps';
 import { loadSavedProfile } from './lib/storage';
@@ -24,13 +24,14 @@ function StepRoute({ index, children }: { index: number; children: ReactNode }) 
 function ProfileEntry() {
   const { state, dispatch } = useFlow();
   const navigate = useNavigate();
+  const { search } = useLocation();
   useEffect(() => {
     if (!state.profile) {
       const saved = loadSavedProfile();
       if (!saved) return void navigate('/start', { replace: true });
       dispatch({ type: 'loadSaved', profile: saved.profile });
     }
-    navigate('/flow/profile', { replace: true });
+    navigate(`/flow/profile${search}`, { replace: true });
     // 진입할 때 한 번만 판단한다
   }, []);
   return null;

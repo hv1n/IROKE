@@ -22,8 +22,11 @@ export async function uploadImage(purpose: UploadPurpose, dataUrl: string, opts:
   const { key, uploadUrl } = await api.post<UploadResponse>('/uploads', { purpose, contentType, size: blob.size });
   let res: Response;
   try {
-    res = await fetch(uploadUrl, { method: 'PUT', headers: { 'content-type': contentType }, body: blob });
-  } catch {
+    res = await fetch(uploadUrl, { method: 'PUT', headers: { 'content-type': contentType }, body: blob, signal: AbortSignal.timeout(30_000) });
+  } catch (err) {
+    if ((err as Error).name === 'TimeoutError') {
+      throw new V2Error(0, 'timeout', '사진 업로드가 너무 오래 걸려요. 잠시 후 다시 시도해 주세요.');
+    }
     throw new V2Error(0, 'network', '사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.');
   }
   if (!res.ok) throw new V2Error(res.status, 'upload_failed', '사진을 올리지 못했어요. 잠시 후 다시 시도해 주세요.');
@@ -37,7 +40,9 @@ export interface ResultPhoto {
   noFace: boolean;
 }
 
-/** 결과 사진 여러 장 (순서 유지) */
-export function uploadResultPhotos(photos: ResultPhoto[]): Promise<string[]> {
-  return Promise.all(photos.map((p) => uploadImage('result', p.image, { allowNoFace: p.noFace })));
+/** 결과 사진 여러 장 (순서 유지 · 모바일 메모리 부담을 줄이기 위해 한 장씩 처리) */
+export async function uploadResultPhotos(photos: ResultPhoto[]): Promise<string[]> {
+  const keys: string[] = [];
+  for (const p of photos) keys.push(await uploadImage('result', p.image, { allowNoFace: p.noFace }));
+  return keys;
 }

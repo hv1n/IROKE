@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import type { MatchDetail, MyRequestItem } from '@iroke/shared';
 import { useFlow } from '../flow/FlowProvider';
-import { currentGeneration } from '../flow/lib/state';
-import { AppScreen, Button, Card, Modal, Notice, TabBar } from '../ui';
+import { AppScreen, Button, Card, Modal, Notice, PillButton, TabBar } from '../ui';
 import sparkle from '../ui/assets/remake-other.png';
+import { draftCards } from './cards';
 import { conditionText, dday } from './labels';
 import { customerApi } from './api';
-import { originalOr, unseenCount } from './local';
+import { loadBookingUrl, originalOr, unseenCount } from './local';
 import { ArrowCircle, BrandHeader, Thumb } from './parts';
 import { CUSTOMER_TABS } from './tabs';
 
@@ -51,8 +51,9 @@ export function Requests() {
     void reload();
   }, [reload]);
 
-  const hasCard = Boolean(currentGeneration(state, promptVersion));
+  const hasCard = draftCards(state, promptVersion).length > 0;
   const req = items?.[0];
+  const bookingUrl = match?.status === 'accepted' ? loadBookingUrl(match.id) : null;
   const run = (action: () => Promise<unknown>) => async () => {
     if (busy) return;
     setBusy(true);
@@ -75,7 +76,16 @@ export function Requests() {
           요청내역을 불러오고 있어요
         </p>
       )}
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && (
+        <div className="flow-error" role="alert">
+          <Notice tone="error">{error}</Notice>
+          {items === null && (
+            <div className="flow-error__actions">
+              <PillButton onClick={() => void reload()}>다시 시도</PillButton>
+            </div>
+          )}
+        </div>
+      )}
 
       {items && !req && (
         <div className="empty">
@@ -167,9 +177,20 @@ export function Requests() {
           )}
           {match?.status === 'disputed' && <Notice tone="info">IROKE가 확인한 뒤 디자이너와 함께 처리할게요.</Notice>}
           {match?.status === 'accepted' && (
-            <Notice tone="info">
-              <b>{match.designer.nickname}</b>에게 맡겼어요. 예약 페이지에서 예약을 마무리해 주세요.
-            </Notice>
+            <>
+              <Notice tone="info">
+                <b>{match.designer.nickname}</b>에게 맡겼어요. 예약 페이지에서 예약을 마무리해 주세요.
+              </Notice>
+              {bookingUrl && (
+                <a className="shortcut" href={bookingUrl} target="_blank" rel="noopener noreferrer">
+                  <span className="shortcut__text">
+                    <span className="shortcut__eyebrow">예약 진행</span>
+                    <span className="shortcut__title">예약 페이지 열기</span>
+                  </span>
+                  <ArrowCircle />
+                </a>
+              )}
+            </>
           )}
 
           {req.status === 'open' && (
@@ -219,7 +240,7 @@ export function Requests() {
       <Modal
         open={askNew}
         onClose={() => setAskNew(false)}
-        title={'현재 디자이너에게\n요청하신 내역이 없어요.'}
+        title={req ? '새로 디자이너에게\n요청해 볼까요?' : '현재 디자이너에게\n요청하신 내역이 없어요.'}
         body={hasCard ? '제작하신 카드로 디자이너에게\n요청을 보내시겠어요?' : 'AI 시안을 만들고\n디자이너에게 요청을 보내 보세요.'}
         actions={
           <>

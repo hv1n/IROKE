@@ -12,7 +12,7 @@ import { Hero, HomeLink } from './Hero';
  * 로그인하지 않아도 AI 시안은 만들 수 있다. 로그인하면 탭바(요청내역·마이)가 생긴다.
  */
 export function Landing() {
-  const { user } = useAuth();
+  const { user, profileSyncSeq: _sync } = useAuth();
   const saved = loadSavedProfile();
   return (
     <div className={`page${user ? ' page--tabbar' : ''}`}>

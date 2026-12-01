@@ -20,6 +20,8 @@ const ANALYSIS_MESSAGES: Partial<Record<ClientErrorCode, string>> = {
 
 const COMMON: Partial<Record<ClientErrorCode, string>> = {
   network: '인터넷 연결을 확인해 주세요.',
+  timeout: '응답이 너무 오래 걸려 중단했어요. 다시 시도해 주세요.',
+  limit_reached: '잠시 요청이 너무 많아요. 조금 뒤에 다시 시도해 주세요.',
 };
 
 const FALLBACK = '문제가 생겼어요. 잠시 후 다시 시도해 주세요.';
