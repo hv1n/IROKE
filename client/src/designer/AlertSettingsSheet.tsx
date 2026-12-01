@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BUDGETS, DIFFICULTIES, TREATMENT_LABELS, TREATMENT_TYPES, type AlertSettings } from '@iroke/shared';
 import { useAuth } from '../account/AuthProvider';
 import { BUDGET_LABELS } from '../customer/labels';
-import { BottomSheet, Button, Checkbox, ChipMulti, Notice } from '../ui';
+import { BottomSheet, Button, Checkbox, ChipMulti, Notice, PillButton } from '../ui';
 import { designerApi } from './api';
 import { DIFFICULTY_LABELS } from './labels';
 
@@ -14,18 +14,35 @@ const district = (r: string) => r.split(' ').slice(1).join(' ') || r;
  */
 export function AlertSettingsSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const designer = useAuth().user?.designer;
+  const regions = designer?.regions ?? [];
   const [s, setS] = useState<AlertSettings | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [retryTick, setRetryTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) return;
+    let alive = true;
+    setS(null);
+    setLoading(true);
     setError('');
+    const allowed = new Set(regions);
     designerApi
       .alertSettings()
-      .then(setS)
-      .catch((e: Error) => setError(e.message));
-  }, [open]);
+      .then((res) => {
+        if (alive) setS({ ...res, regions: res.regions.filter((r) => allowed.has(r)) });
+      })
+      .catch((e: Error) => {
+        if (alive) setError(e.message);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [open, retryTick, regions.join('|')]);
 
   const set = <K extends keyof AlertSettings>(k: K, v: AlertSettings[K]) => setS((prev) => (prev ? { ...prev, [k]: v } : prev));
   const save = async () => {
@@ -33,7 +50,8 @@ export function AlertSettingsSheet({ open, onClose }: { open: boolean; onClose: 
     setBusy(true);
     setError('');
     try {
-      await designerApi.saveAlertSettings(s);
+      const allowed = new Set(regions);
+      await designerApi.saveAlertSettings({ ...s, regions: s.regions.filter((r) => allowed.has(r)) });
       onClose();
     } catch (e) {
       setError((e as Error).message);
@@ -42,7 +60,6 @@ export function AlertSettingsSheet({ open, onClose }: { open: boolean; onClose: 
     }
   };
 
-  const regions = designer?.regions ?? [];
   return (
     <BottomSheet
       open={open}
@@ -50,12 +67,27 @@ export function AlertSettingsSheet({ open, onClose }: { open: boolean; onClose: 
       title="알림 설정"
       footer={
         <Button disabled={!s || busy} onClick={save}>
-          저장하기
+          {busy ? '저장 중…' : '저장하기'}
         </Button>
       }
     >
       {designer && designer.verifyStatus !== 'verified' && <Notice tone="info">면허 인증이 끝나면 새 요청 알림이 와요.</Notice>}
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && (
+        <>
+          <Notice tone="error">{error}</Notice>
+          {!s && (
+            <div className="retry-row">
+              <PillButton onClick={() => setRetryTick((n) => n + 1)}>다시 불러오기</PillButton>
+            </div>
+          )}
+        </>
+      )}
+      {loading && !s && !error && (
+        <p className="flow-loading" role="status">
+          <span className="u-spinner" aria-hidden="true" />
+          설정을 불러오고 있어요
+        </p>
+      )}
       {s && (
         <div className="alert-settings">
           <Checkbox checked={s.enabled} onChange={(v) => set('enabled', v)}>

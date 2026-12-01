@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { NotificationItem } from '@iroke/shared';
 import { PlainHeader } from '../customer/parts';
-import { AppScreen, Button, Notice, ScreenTitle } from '../ui';
+import { AppScreen, Button, Notice, PillButton, ScreenTitle } from '../ui';
 import { useAuth } from './AuthProvider';
 import { describeNotification, notificationsApi, timeAgo } from './notificationApi';
 
@@ -18,6 +18,7 @@ export function Notifications() {
   const [error, setError] = useState('');
 
   const load = useCallback(async (more?: string | null) => {
+    setError('');
     if (more) setLoadingMore(true);
     try {
       const res = await notificationsApi.list(more);
@@ -36,7 +37,7 @@ export function Notifications() {
 
   const open = async (n: NotificationItem) => {
     const view = describeNotification(n);
-    if (!n.readAt) notificationsApi.read([n.id]).catch(() => undefined);
+    if (!n.readAt) await notificationsApi.read([n.id]).catch(() => undefined);
     // 면허 인증 결과는 내 정보(디자이너 상태)를 바꾼다
     if (n.type === 'verification_result') await refreshUser().catch(() => undefined);
     navigate(view.to);
@@ -72,7 +73,16 @@ export function Notifications() {
       }
     >
       <ScreenTitle title="알림" />
-      {error && <Notice tone="error">{error}</Notice>}
+      {error && (
+        <>
+          <Notice tone="error">{error}</Notice>
+          {items === null && (
+            <div className="retry-row">
+              <PillButton onClick={() => void load()}>다시 불러오기</PillButton>
+            </div>
+          )}
+        </>
+      )}
       {items === null && !error && (
         <p className="flow-loading" role="status">
           <span className="u-spinner" aria-hidden="true" />

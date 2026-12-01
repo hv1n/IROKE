@@ -8,3 +8,9 @@ export function RequireDesigner({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   return <RequireLogin>{user?.designer ? children : <Navigate to="/pro?needRegister=1" replace />}</RequireLogin>;
 }
+
+/** 이미 등록한 디자이너가 /pro/register에 들어오면 디자이너 마이로 보낸다 */
+export function RequireUnregisteredDesigner({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  return <RequireLogin>{user?.designer ? <Navigate to="/pro/my" replace /> : children}</RequireLogin>;
+}

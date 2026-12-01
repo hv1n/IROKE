@@ -14,6 +14,7 @@ export function useResultPhotos(slots = 2) {
   const [photos, setPhotos] = useState<(ResultPhoto | undefined)[]>(() => Array.from({ length: slots }, () => undefined));
   const [slot, setSlot] = useState(0);
   const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState('');
   const [pending, setPending] = useState<{ slot: number; image: string } | null>(null);
 
   const put = (i: number, p: ResultPhoto | undefined) => setPhotos((list) => list.map((x, k) => (k === i ? p : x)));
@@ -21,16 +22,16 @@ export function useResultPhotos(slots = 2) {
   const picker = usePhotoPicker(normalizeSelfie, async (image) => {
     const target = slot;
     setChecking(true);
-    let face = true;
+    setCheckError('');
     try {
-      face = await hasFace(image);
-    } catch {
-      // 검사기를 못 불러오면 여기서는 넘기고, 올릴 때 다시 검사한다 (그때 실패하면 올리지 않는다)
+      const face = await hasFace(image);
+      if (face) put(target, { image, noFace: false });
+      else setPending({ slot: target, image });
+    } catch (err) {
+      setCheckError((err as Error).message || '사진을 확인하지 못했어요. 다시 시도해 주세요.');
     } finally {
       setChecking(false);
     }
-    if (face) put(target, { image, noFace: false });
-    else setPending({ slot: target, image });
   });
 
   const modal = (
@@ -72,11 +73,15 @@ export function useResultPhotos(slots = 2) {
     /** 올릴 사진 (빈 칸 제외, 순서 유지) */
     selected: photos.filter((p): p is ResultPhoto => Boolean(p)),
     pick: (i: number) => {
+      setCheckError('');
       setSlot(i);
       picker.open();
     },
     remove: (i: number) => put(i, undefined),
-    reset: () => setPhotos(Array.from({ length: slots }, () => undefined)),
+    reset: () => {
+      setCheckError('');
+      setPhotos(Array.from({ length: slots }, () => undefined));
+    },
     /** 숨은 파일 입력 + 확인 팝업 (화면 어딘가에 넣는다) */
     elements: (
       <>
@@ -84,7 +89,7 @@ export function useResultPhotos(slots = 2) {
         {modal}
       </>
     ),
-    error: picker.error,
+    error: checkError || picker.error,
     busy: checking || picker.busy,
   };
 }

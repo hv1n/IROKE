@@ -37,18 +37,35 @@ function getDetector(): Promise<FaceDetector> {
   return detector;
 }
 
+const MASK_FALLBACK_ERROR = '사진을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.';
+
 async function drawAndDetect(dataUrl: string) {
-  const img = await loadImage(dataUrl);
-  const k = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
-  const { canvas, ctx } = makeCanvas(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  const { detections } = (await getDetector()).detect(canvas);
-  return { canvas, ctx, boxes: detections.flatMap((d) => (d.boundingBox ? [d.boundingBox] : [])) };
+  let canvas: HTMLCanvasElement | null = null;
+  try {
+    const img = await loadImage(dataUrl);
+    const k = Math.min(1, MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
+    const created = makeCanvas(Math.round(img.naturalWidth * k), Math.round(img.naturalHeight * k));
+    canvas = created.canvas;
+    const { ctx } = created;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const { detections } = (await getDetector()).detect(canvas);
+    return { canvas, ctx, boxes: detections.flatMap((d) => (d.boundingBox ? [d.boundingBox] : [])) };
+  } catch (err) {
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+    console.error('[faceMask] 얼굴 검출 실패', err);
+    throw new Error(MASK_FALLBACK_ERROR);
+  }
 }
 
 /** 사진에서 얼굴을 찾았는지 (고를 때 미리 확인용) */
 export async function hasFace(dataUrl: string): Promise<boolean> {
-  return (await drawAndDetect(dataUrl)).boxes.length > 0;
+  const { canvas, boxes } = await drawAndDetect(dataUrl);
+  canvas.width = 0;
+  canvas.height = 0;
+  return boxes.length > 0;
 }
 
 /**
@@ -57,21 +74,30 @@ export async function hasFace(dataUrl: string): Promise<boolean> {
  */
 export async function maskFaces(dataUrl: string, opts: { allowNoFace?: boolean } = {}): Promise<Blob> {
   const { canvas, ctx, boxes } = await drawAndDetect(dataUrl);
-  if (!boxes.length && !opts.allowNoFace) throw new FaceNotFoundError();
+  try {
+    if (!boxes.length && !opts.allowNoFace) throw new FaceNotFoundError();
 
-  ctx.fillStyle = FILL;
-  for (const b of boxes) {
-    // 검출 상자는 눈썹~입 언저리라 옆·아래(턱)로 넓힌다. 위는 조금만 (앞머리는 보여야 한다)
-    const x0 = b.originX - b.width * 0.12;
-    const x1 = b.originX + b.width * 1.12;
-    const y0 = b.originY - b.height * 0.08;
-    const y1 = b.originY + b.height * 1.2;
-    ctx.beginPath();
-    ctx.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fillStyle = FILL;
+    for (const b of boxes) {
+      // 검출 상자는 눈썹~입 언저리라 옆·아래(턱)로 넓힌다. 위는 조금만 (앞머리는 보여야 한다)
+      const x0 = b.originX - b.width * 0.12;
+      const x1 = b.originX + b.width * 1.12;
+      const y0 = b.originY - b.height * 0.08;
+      const y1 = b.originY + b.height * 1.2;
+      ctx.beginPath();
+      ctx.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('이미지를 만들지 못했어요.'))), 'image/jpeg', 0.9),
+    );
+  } catch (err) {
+    if (err instanceof FaceNotFoundError) throw err;
+    console.error('[faceMask] 얼굴 가리기 실패', err);
+    throw new Error(MASK_FALLBACK_ERROR);
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
   }
-
-  return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('이미지를 만들지 못했어요.'))), 'image/jpeg', 0.9),
-  );
 }
