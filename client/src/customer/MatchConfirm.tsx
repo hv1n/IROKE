@@ -27,6 +27,7 @@ export function MatchConfirm() {
   const [dispute, setDispute] = useState(false);
   const [reason, setReason] = useState<'not_done' | 'different' | null>(null);
   const [busy, setBusy] = useState(false);
+  const [disputeBusy, setDisputeBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -65,7 +66,7 @@ export function MatchConfirm() {
               아니에요
             </Button>
             <Button onClick={confirm} disabled={busy || shots.busy || !m || m.status !== 'complete_requested'}>
-              완료 확인 →
+              {busy ? '확인 중…' : '완료 확인 →'}
             </Button>
           </div>
         </>
@@ -75,6 +76,12 @@ export function MatchConfirm() {
         title="시술은 잘 받으셨나요?"
         sub={m && date ? `${m.designer.nickname}님이 ${date.getMonth() + 1}월 ${date.getDate()}일 시술 완료를 요청했어요.` : undefined}
       />
+      {!m && !error && (
+        <p className="flow-loading" role="status">
+          <span className="u-spinner" aria-hidden="true" />
+          시술 정보를 불러오고 있어요
+        </p>
+      )}
       {m && (
         <>
           <RequestCardRow image={originalOr(m.request.id, m.request.designImageUrl)} styleTag={m.request.styleTag} summary={hairSummary(m.request.card.profile)} note="" />
@@ -84,7 +91,14 @@ export function MatchConfirm() {
             <div className="result-shots">
               {SLOTS.map((label, i) => (
                 <figure key={label}>
-                  <PhotoCard image={shots.photos[i]?.image} alt={`결과 사진 ${label}`} size="sm" onPick={() => shots.pick(i)} />
+                  <div className="result-shot__box">
+                    <PhotoCard image={shots.photos[i]?.image} alt={`결과 사진 ${label}`} size="sm" onPick={() => shots.pick(i)} />
+                    {shots.photos[i] && (
+                      <button type="button" className="result-shot__remove" aria-label={`${label} 사진 삭제`} onClick={() => shots.remove(i)}>
+                        ×
+                      </button>
+                    )}
+                  </div>
                   <figcaption>{label}</figcaption>
                 </figure>
               ))}
@@ -122,19 +136,22 @@ export function MatchConfirm() {
         title="어떤 점이 다른가요?"
         footer={
           <Button
-            disabled={!reason}
+            disabled={!reason || disputeBusy}
             onClick={async () => {
-              if (!reason) return;
+              if (!reason || disputeBusy) return;
+              setDisputeBusy(true);
               try {
                 await customerApi.disputeMatch(id, { reason });
                 navigate('/requests', { replace: true });
               } catch (e) {
                 setDispute(false);
                 setError((e as Error).message);
+              } finally {
+                setDisputeBusy(false);
               }
             }}
           >
-            알리기
+            {disputeBusy ? '전송 중…' : '알리기'}
           </Button>
         }
       >

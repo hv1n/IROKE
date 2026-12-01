@@ -16,9 +16,13 @@ export function SelfieStep() {
       title={'본인의 정면 셀카를\n올려주세요.'}
       sub="머리가 잘 보일수록 정확해져요."
       bottom={
-        <Button disabled={!ready} onClick={() => navigate(state.profileSource ? '/flow/reference' : '/flow/profile')}>
-          다음
-        </Button>
+        state.selfie ? (
+          <Button disabled={!ready} onClick={() => navigate(state.profileSource ? '/flow/reference' : '/flow/profile')}>
+            다음
+          </Button>
+        ) : (
+          <Button onClick={toCamera}>셀카 올리기</Button>
+        )
       }
     >
       <div className="flow-photo">

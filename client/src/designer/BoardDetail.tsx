@@ -45,6 +45,12 @@ export function BoardDetail() {
         sub={b ? `${boardCondition(b)} · 난이도 ${DIFFICULTY_LABELS[b.difficulty]}` : '시안과 모발 상태, 요청 사항을 한 장에 담았어요.'}
       />
       {error && <Notice tone="error">{error}</Notice>}
+      {!b && !error && (
+        <p className="flow-loading" role="status">
+          <span className="u-spinner" aria-hidden="true" />
+          전달카드를 불러오고 있어요
+        </p>
+      )}
       {b && (
         <div className="hair-card">
           <div className="hair-card__photo">

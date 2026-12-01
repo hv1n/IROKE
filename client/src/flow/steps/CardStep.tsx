@@ -39,10 +39,17 @@ export function CardStep() {
   const [noteDraft, setNoteDraft] = useState(note);
   const [askDesigner, setAskDesigner] = useState(false);
   const { user, mode, login } = useAuth();
+  const [loginBusy, setLoginBusy] = useState(false);
   const [loginError, setLoginError] = useState('');
   const [message, setMessage] = useState('');
   const blobRef = useRef<Blob | null>(null);
   const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (!message) return;
+    const id = window.setTimeout(() => setMessage(''), 3000);
+    return () => window.clearTimeout(id);
+  }, [message]);
 
   // 저장할 PNG를 미리 그려 둔다 (입력이 멈추면 다시 그림)
   useEffect(() => {
@@ -146,7 +153,7 @@ export function CardStep() {
       bottom={
         <div className="button-row">
           <Button variant="glass" onClick={save} disabled={!ready}>
-            이미지저장
+            {ready ? '이미지저장' : '준비 중…'}
           </Button>
           <Button onClick={() => setAskDesigner(true)}>디자이너 구하기</Button>
         </div>
@@ -167,23 +174,21 @@ export function CardStep() {
             </dl>
           </div>
         </div>
-        <div className="hair-card__note">
-          <p className="hair-card__note-title">
+        <button
+          type="button"
+          className="hair-card__note"
+          aria-label="요청사항 고치기"
+          onClick={() => {
+            setNoteDraft(note);
+            setNoteOpen(true);
+          }}
+        >
+          <span className="hair-card__note-title">
             요청사항
-            <button
-              type="button"
-              className="u-icon-button"
-              aria-label="요청사항 고치기"
-              onClick={() => {
-                setNoteDraft(note);
-                setNoteOpen(true);
-              }}
-            >
-              <img src={pencilWhite} alt="" />
-            </button>
-          </p>
-          <p className="hair-card__note-text">{note}</p>
-        </div>
+            <img src={pencilWhite} alt="" />
+          </span>
+          <span className="hair-card__note-text">{note}</span>
+        </button>
       </div>
       <p className="visually-hidden" role="status" aria-live="polite">
         {message}
@@ -213,11 +218,14 @@ export function CardStep() {
           aria-label="미용사에게 전할 말"
           onChange={(e) => setNoteDraft(e.target.value)}
         />
-        {noteDraft !== autoNote && (
-          <button type="button" className="flow-text-button" onClick={() => setNoteDraft(autoNote)}>
-            자동 문구로 되돌리기
-          </button>
-        )}
+        <div className="sheet-note-foot">
+          {noteDraft !== autoNote && (
+            <button type="button" className="flow-text-button" onClick={() => setNoteDraft(autoNote)}>
+              자동 문구로 되돌리기
+            </button>
+          )}
+          <span className="sheet-charcount">{noteDraft.length}/400</span>
+        </div>
       </BottomSheet>
 
       {/* 로그인 O: 바로 디자이너 구하기 · 로그인 X: 카카오 로그인 뒤 디자이너 구하기로 돌아온다 */}
@@ -240,7 +248,9 @@ export function CardStep() {
             ) : (
               <Button
                 size="sm"
+                disabled={loginBusy}
                 onClick={async () => {
+                  setLoginBusy(true);
                   setLoginError('');
                   try {
                     await login(DESIGNER_REQUEST);
@@ -248,10 +258,12 @@ export function CardStep() {
                     if (mode !== 'kakao') navigate(DESIGNER_REQUEST);
                   } catch (err) {
                     setLoginError((err as Error).message);
+                  } finally {
+                    setLoginBusy(false);
                   }
                 }}
               >
-                로그인하러 가기 →
+                {loginBusy ? '로그인 중…' : '로그인하러 가기 →'}
               </Button>
             )}
             {loginError && <Notice tone="error">{loginError}</Notice>}

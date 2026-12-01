@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ResponseCard } from '@iroke/shared';
 import { BottomSheet, Button, Notice } from '../ui';
@@ -15,6 +15,11 @@ export function AcceptSheet({ response, onClose }: { response: ResponseCard | nu
   const [error, setError] = useState('');
   const [bookingUrl, setBookingUrl] = useState<string | null>(null);
   const r = response;
+
+  useEffect(() => {
+    setError('');
+    setBookingUrl(null);
+  }, [r?.id]);
 
   const accept = async () => {
     if (!r) return;
@@ -59,7 +64,7 @@ export function AcceptSheet({ response, onClose }: { response: ResponseCard | nu
           </a>
         ) : (
           <Button disabled={busy} onClick={accept}>
-            예약 페이지로 이동 →
+            {busy ? '연결 중…' : '예약 페이지로 이동 →'}
           </Button>
         )
       }

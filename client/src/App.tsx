@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { lazy, Suspense, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { AuthProvider } from './account/AuthProvider';
 import { KakaoCallback } from './account/KakaoCallback';
 import { Landing } from './components/Landing';
@@ -12,9 +12,19 @@ const UiPreview = import.meta.env.DEV ? lazy(() => import('./dev/UiPreview')) : 
 const FlowSeed = import.meta.env.DEV ? lazy(() => import('./dev/FlowSeed')) : null;
 const EmbedParity = import.meta.env.DEV ? lazy(() => import('./dev/EmbedParity')) : null;
 
+/** 화면이나 하위 단계(?part=2, ?view=card 등)가 바뀔 때 맨 위로 올린다 */
+function ScrollToTop() {
+  const { pathname, search } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname, search]);
+  return null;
+}
+
 export default function App() {
   return (
     <AuthProvider>
+      <ScrollToTop />
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/auth/kakao/callback" element={<KakaoCallback />} />

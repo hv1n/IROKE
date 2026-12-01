@@ -69,6 +69,10 @@
   text-align: center;
 }
 
+.app-screen--dark .flow-loading {
+  color: rgba(245, 245, 245, 0.8);
+}
+
 .u-spinner {
   flex: none;
   display: inline-block;
@@ -78,6 +82,12 @@
   border-top-color: var(--u-gray-900);
   border-radius: 50%;
   animation: u-spin 0.8s linear infinite;
+}
+
+.app-screen--dark .u-spinner,
+.camera .u-spinner {
+  border-color: rgba(245, 245, 245, 0.25);
+  border-top-color: var(--u-bg);
 }
 
 @keyframes u-spin {
@@ -132,12 +142,16 @@
 }
 
 .consent-box__more summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
   font-size: 13px;
   color: var(--u-gray-600);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
   list-style: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .consent-box__more summary::-webkit-details-marker {
@@ -161,9 +175,9 @@
   max-width: var(--u-width);
   height: 100vh;
   height: 100dvh;
-  min-height: 560px;
+  min-height: 520px;
   margin: 0 auto;
-  padding: 12px 24px max(20px, env(safe-area-inset-bottom));
+  padding: max(12px, env(safe-area-inset-top)) 24px max(20px, env(safe-area-inset-bottom));
   background: #3f3f3f;
   color: var(--u-bg);
   font-family: var(--u-font);
@@ -216,6 +230,18 @@
   box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.55);
 }
 
+.camera__status {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 14px;
+  color: rgba(245, 245, 245, 0.85);
+}
+
 .camera__shot {
   position: absolute;
   inset: 0;
@@ -230,6 +256,27 @@
   padding-left: 22px;
   font-size: 14px;
   line-height: 1.5;
+}
+
+@media (max-height: 700px) {
+  .camera__guide {
+    margin-top: 6px;
+    font-size: 14px;
+  }
+
+  .camera__frame {
+    margin-top: 14px;
+  }
+
+  .camera__tips {
+    margin-top: 14px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .camera__actions {
+    padding-top: 14px;
+  }
 }
 
 .camera__tips li + li {
@@ -302,7 +349,9 @@
 
 .history__date {
   flex: 1;
+  min-width: 0;
   max-width: 204px;
+  white-space: nowrap;
 }
 
 .history__remove {
@@ -440,15 +489,45 @@
   background: var(--u-gray-200);
   color: var(--u-gray-900);
   font-family: var(--u-font);
-  font-size: 15px;
+  /* 16px 이상이어야 iOS Safari에서 입력 시 자동 확대되지 않는다 */
+  font-size: 16px;
   line-height: 1.5;
   letter-spacing: -0.02em;
+  scroll-margin-bottom: 110px;
 }
 
 .u-input {
   height: 47px;
   margin-top: 10px;
   padding: 0 16px;
+}
+
+.style-carousel__field {
+  width: 100%;
+}
+
+.style-carousel__charcount,
+.sheet-charcount {
+  margin: 6px 2px 0;
+  font-size: 12px;
+  color: var(--u-gray-500);
+  text-align: right;
+}
+
+.sheet-note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.sheet-note-foot .flow-text-button {
+  margin-top: 0;
+}
+
+.sheet-note-foot .sheet-charcount {
+  margin: 0;
+  margin-left: auto;
 }
 
 .u-textarea {
@@ -477,10 +556,16 @@
 }
 
 .pair__item {
+  flex: 1;
+  min-width: 0;
   margin: 0;
 }
 
 .pair__item .photo-card {
+  width: 100%;
+  max-width: 163px;
+  height: auto;
+  aspect-ratio: 163 / 206;
   margin: 0;
 }
 
@@ -609,16 +694,23 @@
 }
 
 .compare__line::after {
-  content: '';
+  content: '‹ ›';
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 28px;
-  height: 28px;
-  margin: -14px 0 0 -14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: -15px 0 0 -15px;
   border-radius: 50%;
   background: #fff;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  color: var(--u-ink);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
 }
 
 .compare__label {
@@ -631,6 +723,11 @@
   font-size: 11px;
   font-weight: 600;
   pointer-events: none;
+  transition: opacity 0.15s;
+}
+
+.compare__label.is-hidden {
+  opacity: 0;
 }
 
 .compare__label--before {
@@ -683,6 +780,13 @@
   line-height: 1.5;
   letter-spacing: -0.02em;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.1s, opacity 0.12s;
+}
+
+.remake__tile:active {
+  transform: scale(0.98);
+  opacity: 0.85;
 }
 
 /* ---------- 6/6 전달 카드 ---------- */
@@ -745,11 +849,27 @@
 }
 
 .hair-card__note {
+  display: block;
+  width: 100%;
   margin-top: -40px;
   padding: 61px 22px 26px;
+  border: 0;
   border-radius: 41.378px;
   background: rgba(255, 255, 255, 0.26);
   box-shadow: 6.207px 8.276px 34.344px rgba(0, 0, 0, 0.1);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+button.hair-card__note {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s;
+}
+
+button.hair-card__note:active {
+  background: rgba(255, 255, 255, 0.34);
 }
 
 .hair-card__note-title {
@@ -767,6 +887,7 @@
 }
 
 .hair-card__note-text {
+  display: block;
   margin: 6px 0 0;
   font-size: 13px;
   line-height: 1.5;

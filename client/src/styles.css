@@ -136,7 +136,12 @@ button.pill {
 }
 
 .role-switch a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 4px;
   color: #909597;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .role-switch a[aria-current='page'] {
@@ -308,6 +313,14 @@ button.pill {
   font-weight: 600;
   line-height: 24px;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.15s, transform 0.1s;
+}
+
+.home-button:active,
+.kakao-button:active:not(:disabled) {
+  transform: scale(0.985);
+  opacity: 0.88;
 }
 
 .home-button {
@@ -418,6 +431,25 @@ button.pill {
 
   .hero__cta {
     width: auto;
+  }
+
+  .page--tabbar .hero {
+    padding-bottom: max(124px, calc(var(--u-tabbar-h, 70px) + var(--u-tabbar-bottom, 37px) + 16px));
+  }
+}
+
+@media (max-width: 720px) and (max-height: 700px) {
+  .hero__ring {
+    min-height: 120px;
+    margin-bottom: 4px;
+  }
+
+  .hero__bottom {
+    gap: 18px;
+  }
+
+  .badge {
+    margin-bottom: 10px;
   }
 }
 

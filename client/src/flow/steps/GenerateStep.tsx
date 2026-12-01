@@ -21,6 +21,7 @@ function useElapsed(startedAt: number | undefined) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!startedAt) return;
+    setNow(Date.now());
     const id = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, [startedAt]);
@@ -85,7 +86,7 @@ export function GenerateStep() {
           <Button onClick={() => navigate('/flow/card')}>만든 시안 보기 →</Button>
         ) : (
           <Button disabled={!status} onClick={startGeneration}>
-            {error ? '다시 시도' : 'AI 헤어 시술 시작 →'}
+            {!status && !statusError ? '서버 연결 확인 중…' : error ? '다시 시도' : 'AI 헤어 시술 시작 →'}
           </Button>
         )
       }

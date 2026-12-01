@@ -83,6 +83,11 @@ html:has(dialog[open]) {
   border: 0;
   background: none;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.u-icon-button:active:not(:disabled) {
+  opacity: 0.6;
 }
 
 .step-header__count {
@@ -176,7 +181,13 @@ html:has(dialog[open]) {
   letter-spacing: -0.02em;
   text-align: center;
   cursor: pointer;
-  transition: opacity 0.15s;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.15s, transform 0.1s;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.985);
+  opacity: 0.88;
 }
 
 .btn:disabled {
@@ -226,6 +237,18 @@ html:has(dialog[open]) {
   letter-spacing: -0.02em;
   white-space: nowrap;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.12s, transform 0.1s;
+}
+
+.pill-button:active:not(:disabled) {
+  transform: scale(0.97);
+  opacity: 0.75;
+}
+
+.pill-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .button-row {
@@ -275,6 +298,12 @@ html:has(dialog[open]) {
   line-height: 1.5;
   white-space: nowrap;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.14s, color 0.14s, transform 0.1s;
+}
+
+.u-chip:active:not(:disabled) {
+  transform: scale(0.96);
 }
 
 .u-chip:has(input:checked),
@@ -323,7 +352,7 @@ html:has(dialog[open]) {
 }
 
 .field-button.is-placeholder {
-  color: var(--u-gray-900);
+  color: var(--u-gray-500);
 }
 
 .field-button__chevron {
@@ -408,6 +437,14 @@ html:has(dialog[open]) {
   max-height: calc(100dvh - 48px);
   margin: auto;
   overflow-y: auto;
+  animation: modal-in 0.16s ease-out;
+}
+
+@keyframes modal-in {
+  from {
+    transform: scale(0.95);
+    opacity: 0;
+  }
 }
 
 .modal {
@@ -563,7 +600,7 @@ html:has(dialog[open]) {
 .tabbar {
   position: fixed;
   left: 50%;
-  bottom: var(--u-tabbar-bottom);
+  bottom: max(var(--u-tabbar-bottom), calc(env(safe-area-inset-bottom) + 12px));
   z-index: 6;
   width: min(347px, calc(100vw - 32px));
   height: var(--u-tabbar-h);
@@ -634,8 +671,15 @@ html:has(dialog[open]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet[open] {
+  .sheet[open],
+  .modal[open] {
     animation: none;
+  }
+
+  .btn,
+  .pill-button,
+  .u-chip {
+    transition: none;
   }
 }
 
@@ -820,8 +864,8 @@ button.photo-card {
 .u-range__input {
   --pct: 50%;
   width: calc(100% + 6px);
-  height: 24px;
-  margin: 0 -3px;
+  height: 36px;
+  margin: -6px -3px;
   background: transparent;
   cursor: pointer;
   -webkit-appearance: none;
@@ -911,9 +955,9 @@ button.photo-card {
 
 .u-cal__grid {
   display: grid;
-  grid-template-columns: repeat(7, 37.625px);
+  grid-template-columns: repeat(7, minmax(0, 37.625px));
   justify-content: center;
-  gap: 4px 10px;
+  gap: 4px clamp(4px, 2.2vw, 10px);
   margin-top: 8px;
 }
 
@@ -949,9 +993,31 @@ button.photo-card {
   cursor: default;
 }
 
+.u-cal__day.is-today {
+  position: relative;
+  font-weight: 700;
+  color: var(--u-ink);
+}
+
+.u-cal__day.is-today::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 4px;
+  height: 4px;
+  margin-left: -2px;
+  border-radius: 50%;
+  background: var(--u-brown-700);
+}
+
 .u-cal__day.is-on {
   background: var(--u-gray-900);
   color: var(--u-bg);
+}
+
+.u-cal__day.is-today.is-on::after {
+  background: var(--u-bg);
 }
 
 .modal__eyebrow {
@@ -1084,6 +1150,7 @@ button.photo-card {
   font-size: 17px;
   letter-spacing: -0.02em;
   outline: none;
+  scroll-margin-bottom: 110px;
 }
 
 .u-field__box input::placeholder {
