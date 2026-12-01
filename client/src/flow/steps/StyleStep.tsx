@@ -44,7 +44,7 @@ export function StyleStep() {
   const [attempt, setAttempt] = useState(0);
   const [pos, setPos] = useState(initialPos);
   const [custom, setCustom] = useState(styleSource?.chosen === 'custom' ? (state.styleTag ?? '') : '');
-  const swipe = useRef<number | null>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
 
   // 같은 레퍼런스는 한 번만 요청한다
   useEffect(() => {
@@ -115,12 +115,24 @@ export function StyleStep() {
           role="group"
           aria-roledescription="캐러셀"
           aria-label="스타일 고르기"
-          onPointerDown={(e) => (swipe.current = e.clientX)}
+          onKeyDown={(e) => {
+            if ((e.target as HTMLElement).tagName === 'INPUT') return;
+            if (e.key === 'ArrowLeft') go(-1);
+            else if (e.key === 'ArrowRight') go(1);
+          }}
+          onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('input, textarea, button')) return;
+            swipe.current = { x: e.clientX, y: e.clientY };
+          }}
           onPointerUp={(e) => {
-            if (swipe.current == null) return;
-            const dx = e.clientX - swipe.current;
+            if (!swipe.current) return;
+            const dx = e.clientX - swipe.current.x;
+            const dy = e.clientY - swipe.current.y;
             swipe.current = null;
-            if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
+            if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) go(dx < 0 ? 1 : -1);
+          }}
+          onPointerCancel={() => {
+            swipe.current = null;
           }}
         >
           <p className="style-carousel__count" aria-live="polite">
@@ -161,15 +173,24 @@ export function StyleStep() {
               <p className="style-carousel__name">
                 직접입력 <img src={pencilIcon} alt="" />
               </p>
-              <input
-                className="u-input"
-                type="text"
-                value={custom}
-                maxLength={STYLE_TAG_MAX}
-                placeholder="예: 레이어드 C컬펌"
-                aria-label="스타일 이름 직접 입력"
-                onChange={(e) => setCustom(e.target.value)}
-              />
+              <div className="style-carousel__field">
+                <input
+                  className="u-input"
+                  type="text"
+                  enterKeyHint="done"
+                  value={custom}
+                  maxLength={STYLE_TAG_MAX}
+                  placeholder="예: 레이어드 C컬펌"
+                  aria-label="스타일 이름 직접 입력"
+                  onChange={(e) => setCustom(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing && tag) next();
+                  }}
+                />
+                <p className="style-carousel__charcount">
+                  {custom.length}/{STYLE_TAG_MAX}
+                </p>
+              </div>
             </>
           ) : (
             <>

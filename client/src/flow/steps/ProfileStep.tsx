@@ -34,7 +34,10 @@ const DAMAGE_OPTIONS = ([1, 2, 3, 4, 5] as const).map((value) => ({ value, label
 // 시술 종류는 지금 타입(커트·펌·염색·탈색)을 따른다. 디자인의 매직·클리닉은 타입·프롬프트를 바꿔야 해서 보류
 const TREATMENT_OPTIONS = opts(TREATMENT_LABELS, ['cut', 'perm', 'color', 'bleach']);
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 const slashDate = (iso: string) => iso.replaceAll('-', '/');
 
 /**
@@ -352,7 +355,7 @@ export function ProfileStep() {
               </div>
             ))}
           </div>
-          {missingDate && <Notice tone="error">시술 날짜를 골라 주세요.</Notice>}
+          {missingDate && <Notice tone="info">시술 날짜를 고르면 다음으로 넘어갈 수 있어요.</Notice>}
           <div className="history__add">
             <PillButton onClick={() => setHistory([...profile.history, { type: 'color', date: '' }])}>+ 추가하기</PillButton>
           </div>

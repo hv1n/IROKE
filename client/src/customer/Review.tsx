@@ -31,6 +31,7 @@ export function Review() {
   const [promise, setPromise] = useState<PromiseKept | null>(null);
   const [satisfaction, setSatisfaction] = useState<Satisfaction | null>(null);
   const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -38,12 +39,16 @@ export function Review() {
   }, [id]);
 
   const submit = async () => {
-    if (!satisfaction) return;
+    if (!satisfaction || busy) return;
+    setBusy(true);
+    setError('');
     try {
       await customerApi.reviewMatch(id, { satisfaction, manner: manner ?? undefined, promiseKept: promise ?? undefined, text: text.trim() || undefined });
       navigate('/requests', { replace: true });
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -62,8 +67,8 @@ export function Review() {
             <Button variant="secondary" onClick={() => navigate('/requests', { replace: true })}>
               나중에
             </Button>
-            <Button disabled={!satisfaction} onClick={submit}>
-              후기 남기기
+            <Button disabled={!satisfaction || !m || busy} onClick={submit}>
+              {busy ? '저장 중…' : '후기 남기기'}
             </Button>
           </div>
         </>
@@ -73,41 +78,50 @@ export function Review() {
         title={`${m?.designer.nickname ?? '디자이너'}님은 어땠나요?`}
         sub={'디자이너 등급에는 시술 결과 만족도가 반영돼요.\n응대·약속 이행은 후기에 보여요.'}
       />
-      <section className="req-section">
-        <h2 className="section-title">응대는 어땠나요?</h2>
-        <div className="req-chips">
-          <ChipSelect label="응대" value={manner} options={MANNER} onChange={setManner} />
-        </div>
-      </section>
-      <section className="req-section">
-        <h2 className="section-title">응답한 내용과 가격이 지켜졌나요?</h2>
-        <div className="req-chips">
-          <ChipSelect label="약속 이행" value={promise} options={PROMISE} onChange={setPromise} />
-        </div>
-      </section>
-      <section className="req-section">
-        <h2 className="section-title">결과는 만족스러운가요?</h2>
-        <div className="req-chips">
-          <ChipSelect label="결과 만족도" value={satisfaction} options={SATISFACTION} onChange={setSatisfaction} />
-        </div>
-      </section>
-      <section className="req-section">
-        <div className="review-text__head">
-          <h2 className="section-title">한 줄 후기</h2>
-          <span className="review-text__count">
-            {text.length}/{MAX}
-          </span>
-        </div>
-        <textarea
-          className="review-text"
-          rows={3}
-          maxLength={MAX}
-          value={text}
-          placeholder="예: 손상 걱정했는데 꼼꼼하게 봐주셨어요"
-          aria-label="한 줄 후기"
-          onChange={(e) => setText(e.target.value)}
-        />
-      </section>
+      {!m && !error ? (
+        <p className="flow-loading" role="status">
+          <span className="u-spinner" aria-hidden="true" />
+          시술 정보를 불러오고 있어요
+        </p>
+      ) : (
+        <>
+          <section className="req-section">
+            <h2 className="section-title">응대는 어땠나요?</h2>
+            <div className="req-chips">
+              <ChipSelect label="응대" value={manner} options={MANNER} onChange={setManner} />
+            </div>
+          </section>
+          <section className="req-section">
+            <h2 className="section-title">응답한 내용과 가격이 지켜졌나요?</h2>
+            <div className="req-chips">
+              <ChipSelect label="약속 이행" value={promise} options={PROMISE} onChange={setPromise} />
+            </div>
+          </section>
+          <section className="req-section">
+            <h2 className="section-title">결과는 만족스러운가요?</h2>
+            <div className="req-chips">
+              <ChipSelect label="결과 만족도" value={satisfaction} options={SATISFACTION} onChange={setSatisfaction} />
+            </div>
+          </section>
+          <section className="req-section">
+            <div className="review-text__head">
+              <h2 className="section-title">한 줄 후기</h2>
+              <span className="review-text__count">
+                {text.length}/{MAX}
+              </span>
+            </div>
+            <textarea
+              className="review-text"
+              rows={3}
+              maxLength={MAX}
+              value={text}
+              placeholder="예: 손상 걱정했는데 꼼꼼하게 봐주셨어요"
+              aria-label="한 줄 후기"
+              onChange={(e) => setText(e.target.value)}
+            />
+          </section>
+        </>
+      )}
     </AppScreen>
   );
 }

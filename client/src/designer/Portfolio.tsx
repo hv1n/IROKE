@@ -25,6 +25,12 @@ export function Portfolio() {
     <AppScreen header={<PlainHeader onBack={() => navigate('/pro/my')} />} tabBar={<TabBar active="my" links={DESIGNER_TABS} labels={DESIGNER_TAB_LABELS} />}>
       <ScreenTitle title="내 포트폴리오" sub={'이로케 인증 작업물은 시술 완료가\n확인되면 자동으로 쌓여요.'} />
       {error && <Notice tone="error">{error}</Notice>}
+      {items === null && !error && (
+        <p className="flow-loading" role="status">
+          <span className="u-spinner" aria-hidden="true" />
+          포트폴리오를 불러오고 있어요
+        </p>
+      )}
       {items && <p className="portfolio-count">총 {items.length}개</p>}
       {items?.length === 0 && <p className="empty">아직 작업물이 없어요. 손님이 시술 완료를 확인하면 여기에 쌓여요.</p>}
       <ul className="work-list portfolio-list">

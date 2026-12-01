@@ -28,6 +28,7 @@ export function Requests() {
   const [closing, setClosing] = useState(false);
   const [askNew, setAskNew] = useState(false);
   const [unseen, setUnseen] = useState(0);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const reload = useCallback(async () => {
@@ -53,13 +54,17 @@ export function Requests() {
   const hasCard = Boolean(currentGeneration(state, promptVersion));
   const req = items?.[0];
   const run = (action: () => Promise<unknown>) => async () => {
+    if (busy) return;
+    setBusy(true);
     setError('');
     try {
       await action();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      await reload();
+      setBusy(false);
     }
-    await reload();
   };
 
   return (
@@ -94,18 +99,18 @@ export function Requests() {
             </div>
             {req.status === 'open' && (
               <div className="button-row">
-                <Button variant="secondary" size="md" onClick={() => setClosing(true)}>
+                <Button variant="secondary" size="md" disabled={busy} onClick={() => setClosing(true)}>
                   내리기
                 </Button>
-                <Button size="md" onClick={() => navigate(`/requests/${req.id}/edit`)}>
+                <Button size="md" disabled={busy} onClick={() => navigate(`/requests/${req.id}/edit`)}>
                   수정하기
                 </Button>
               </div>
             )}
             {req.status === 'expired' && req.responseCount === 0 && (
               <div className="button-row">
-                <Button size="md" onClick={run(() => customerApi.reopenRequest(req.id))}>
-                  다시 올리기
+                <Button size="md" disabled={busy} onClick={run(() => customerApi.reopenRequest(req.id))}>
+                  {busy ? '올리는 중…' : '다시 올리기'}
                 </Button>
               </div>
             )}
@@ -119,12 +124,21 @@ export function Requests() {
           </Card>
 
           <div className="stat-tiles">
-            <section className="stat-tile">
-              <h2>현재응답</h2>
-              <p>
-                <b>{req.responseCount}</b>곳
-              </p>
-            </section>
+            {req.status === 'open' ? (
+              <Link className="stat-tile stat-tile--link" to={`/requests/${req.id}/responses`}>
+                <h2>현재응답</h2>
+                <p>
+                  <b>{req.responseCount}</b>곳
+                </p>
+              </Link>
+            ) : (
+              <section className="stat-tile">
+                <h2>현재응답</h2>
+                <p>
+                  <b>{req.responseCount}</b>곳
+                </p>
+              </section>
+            )}
             <section className="stat-tile">
               <h2>예약상황</h2>
               <p>

@@ -25,13 +25,19 @@ export function Responses() {
   const [accepting, setAccepting] = useState<ResponseCard | null>(null);
 
   useEffect(() => {
+    let alive = true;
+    setError('');
     customerApi
       .listResponses(id, sort)
       .then(({ items }) => {
+        if (!alive) return;
         setItems(items);
         markSeen(items.map((r) => r.id));
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => alive && setError(e.message));
+    return () => {
+      alive = false;
+    };
   }, [id, sort]);
 
   const live = items?.filter((r) => r.status !== 'not_selected') ?? [];
@@ -40,6 +46,12 @@ export function Responses() {
     <AppScreen header={<PlainHeader />}>
       <ScreenTitle title={items ? (live.length ? `디자이너 ${live.length}명이 응답했어요.` : '아직 응답이 없어요.') : '응답을 불러오고 있어요.'} />
       {error && <Notice tone="error">{error}</Notice>}
+      {items === null && !error && (
+        <p className="flow-loading" role="status">
+          <span className="u-spinner" aria-hidden="true" />
+          응답을 불러오고 있어요
+        </p>
+      )}
       {items && items.length > 0 && (
         <div className="resp-tools">
           <button type="button" className="link-button" onClick={() => setGrades(true)}>

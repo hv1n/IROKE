@@ -75,6 +75,7 @@ export function useResultPhotos(slots = 2) {
       setSlot(i);
       picker.open();
     },
+    remove: (i: number) => put(i, undefined),
     reset: () => setPhotos(Array.from({ length: slots }, () => undefined)),
     /** 숨은 파일 입력 + 확인 팝업 (화면 어딘가에 넣는다) */
     elements: (

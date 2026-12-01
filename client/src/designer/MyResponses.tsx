@@ -45,11 +45,18 @@ export function MyResponses() {
   const [reviewing, setReviewing] = useState<DesignerResponseItem | null>(null);
   const [promise, setPromise] = useState<PromiseKept | null>(null);
   const shots = useResultPhotos(2);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   const reload = useCallback(async () => {
-    setItems(await designerApi.listMyResponses(tab));
-    setCounts(await designerApi.counts());
+    setError('');
+    try {
+      const [list, cnt] = await Promise.all([designerApi.listMyResponses(tab), designerApi.counts()]);
+      setItems(list);
+      setCounts(cnt);
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }, [tab]);
   useEffect(() => {
     setItems(null);
@@ -67,6 +74,13 @@ export function MyResponses() {
         ))}
       </div>
       {sent && tab === 'pending' && <Notice tone="info">응답을 보냈어요. 손님이 고르면 알려드릴게요.</Notice>}
+      {error && !completing && !reviewing && <Notice tone="error">{error}</Notice>}
+      {items === null && !error && (
+        <p className="flow-loading" role="status">
+          <span className="u-spinner" aria-hidden="true" />
+          응답 목록을 불러오고 있어요
+        </p>
+      )}
       {items && items.length === 0 && <p className="empty">{tab === 'pending' ? '보낸 응답이 없어요. 게시판에서 요청을 둘러보세요.' : '아직 없어요.'}</p>}
 
       <ul className="resp-list">
@@ -93,14 +107,27 @@ export function MyResponses() {
                 </div>
               </div>
               {i.canRequestComplete && (
-                <Button size="md" onClick={() => setCompleting(i)}>
+                <Button
+                  size="md"
+                  onClick={() => {
+                    setError('');
+                    setCompleting(i);
+                  }}
+                >
                   시술 완료 요청
                 </Button>
               )}
               {i.match?.status === 'completed' && (
                 <div className="button-row">
                   {i.canReview && (
-                    <Button size="md" variant="secondary" onClick={() => setReviewing(i)}>
+                    <Button
+                      size="md"
+                      variant="secondary"
+                      onClick={() => {
+                        setError('');
+                        setReviewing(i);
+                      }}
+                    >
                       손님 평가
                     </Button>
                   )}
@@ -122,9 +149,11 @@ export function MyResponses() {
         title="시술 완료 요청"
         footer={
           <Button
-            disabled={shots.busy}
+            disabled={shots.busy || busy}
             onClick={async () => {
-              if (!completing?.match) return;
+              if (!completing?.match || busy) return;
+              setBusy(true);
+              setError('');
               try {
                 await designerApi.requestComplete(completing.match.id, shots.selected);
                 setCompleting(null);
@@ -132,10 +161,12 @@ export function MyResponses() {
                 await reload();
               } catch (e) {
                 setError((e as Error).message);
+              } finally {
+                setBusy(false);
               }
             }}
           >
-            완료 요청 보내기
+            {busy ? '요청 중…' : '완료 요청 보내기'}
           </Button>
         }
       >
@@ -143,7 +174,14 @@ export function MyResponses() {
         <div className="result-shots">
           {['정면', '옆·뒤'].map((label, i) => (
             <figure key={label}>
-              <PhotoCard image={shots.photos[i]?.image} alt={`결과 사진 ${label}`} size="sm" onPick={() => shots.pick(i)} />
+              <div className="result-shot__box">
+                <PhotoCard image={shots.photos[i]?.image} alt={`결과 사진 ${label}`} size="sm" onPick={() => shots.pick(i)} />
+                {shots.photos[i] && (
+                  <button type="button" className="result-shot__remove" aria-label={`${label} 사진 삭제`} onClick={() => shots.remove(i)}>
+                    ×
+                  </button>
+                )}
+              </div>
               <figcaption>{label}</figcaption>
             </figure>
           ))}
@@ -163,21 +201,30 @@ export function MyResponses() {
         title="손님은 약속을 지켰나요?"
         footer={
           <Button
-            disabled={!promise}
+            disabled={!promise || busy}
             onClick={async () => {
-              if (!reviewing?.match || !promise) return;
-              await designerApi.reviewCustomer(reviewing.match.id, promise);
-              setReviewing(null);
-              setPromise(null);
-              await reload();
+              if (!reviewing?.match || !promise || busy) return;
+              setBusy(true);
+              setError('');
+              try {
+                await designerApi.reviewCustomer(reviewing.match.id, promise);
+                setReviewing(null);
+                setPromise(null);
+                await reload();
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
             }}
           >
-            남기기
+            {busy ? '저장 중…' : '남기기'}
           </Button>
         }
       >
         <ChipSelect label="약속 이행" value={promise} options={PROMISE} onChange={setPromise} />
         <p className="section-sub dispute-note">손님 온도에만 반영되고, 손님에게 따로 보이지 않아요.</p>
+        {error && <Notice tone="error">{error}</Notice>}
       </BottomSheet>
     </AppScreen>
   );

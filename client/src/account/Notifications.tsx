@@ -13,9 +13,12 @@ export function Notifications() {
   const [items, setItems] = useState<NotificationItem[] | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [unread, setUnread] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [readingAll, setReadingAll] = useState(false);
   const [error, setError] = useState('');
 
   const load = useCallback(async (more?: string | null) => {
+    if (more) setLoadingMore(true);
     try {
       const res = await notificationsApi.list(more);
       setItems((prev) => (more && prev ? [...prev, ...res.items] : res.items));
@@ -23,6 +26,8 @@ export function Notifications() {
       setUnread(res.unreadCount);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      if (more) setLoadingMore(false);
     }
   }, []);
   useEffect(() => {
@@ -38,6 +43,8 @@ export function Notifications() {
   };
 
   const readAll = async () => {
+    if (readingAll) return;
+    setReadingAll(true);
     try {
       await notificationsApi.read();
       const now = new Date().toISOString();
@@ -45,6 +52,8 @@ export function Notifications() {
       setUnread(0);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setReadingAll(false);
     }
   };
 
@@ -54,8 +63,8 @@ export function Notifications() {
         <PlainHeader
           end={
             unread > 0 ? (
-              <button type="button" className="link-button" onClick={readAll}>
-                모두 읽음
+              <button type="button" className="link-button" disabled={readingAll} onClick={readAll}>
+                {readingAll ? '처리 중…' : '모두 읽음'}
               </button>
             ) : undefined
           }
@@ -93,8 +102,8 @@ export function Notifications() {
       </ul>
       {cursor && (
         <div className="button-row">
-          <Button size="md" variant="secondary" onClick={() => load(cursor)}>
-            더 보기
+          <Button size="md" variant="secondary" disabled={loadingMore} onClick={() => load(cursor)}>
+            {loadingMore ? '불러오는 중…' : '더 보기'}
           </Button>
         </div>
       )}

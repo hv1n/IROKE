@@ -23,7 +23,15 @@ export function Respond() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const priceOk = Number(min) > 0 && Number(max) >= Number(min);
+  const minNum = Number(min);
+  const maxNum = Number(max);
+  const priceOk = minNum > 0 && maxNum >= minNum;
+  const priceError =
+    min && minNum <= 0
+      ? '최소 가격은 0보다 커야 해요.'
+      : min && max && maxNum < minNum
+        ? '최대 가격은 최소 가격보다 작을 수 없어요.'
+        : '';
   const ready = availability && (availability === 'possible' || condition.trim()) && priceOk && comment.trim();
 
   const submit = async () => {
@@ -54,7 +62,7 @@ export function Respond() {
         <>
           {error && <Notice tone="error">{error}</Notice>}
           <Button disabled={!ready || busy} onClick={submit}>
-            응답 보내기 →
+            {busy ? '보내는 중…' : '응답 보내기 →'}
           </Button>
         </>
       }
@@ -81,7 +89,7 @@ export function Respond() {
           <span className="price-range__dash" aria-hidden="true" />
           <TextField value={max} onChange={(v) => setMax(v.replace(/[^\d.]/g, ''))} icon={krwIcon} suffix="만원" inputMode="decimal" aria-label="최대 가격 (만원)" placeholder="10" />
         </div>
-        {min && max && !priceOk && <Notice tone="error">최대 가격은 최소 가격보다 작을 수 없어요.</Notice>}
+        {priceError && <Notice tone="error">{priceError}</Notice>}
       </section>
       <section className="reg-section">
         <div className="review-text__head">

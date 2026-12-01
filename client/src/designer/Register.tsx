@@ -114,7 +114,7 @@ export function Register({ edit = false }: { edit?: boolean }) {
         <>
           {error && <Notice tone="error">{error}</Notice>}
           <Button disabled={!ready || busy} onClick={submit}>
-            {edit ? (reverify ? '재인증 요청하기' : '수정 반영하기') : '인증 요청하기'}
+            {busy ? (edit ? (reverify ? '요청 중…' : '저장 중…') : '요청 중…') : edit ? (reverify ? '재인증 요청하기' : '수정 반영하기') : '인증 요청하기'}
           </Button>
         </>
       }
@@ -129,9 +129,9 @@ export function Register({ edit = false }: { edit?: boolean }) {
             {license
               ? '업로드를 완료했어요!'
               : !edit
-                ? '클릭해서 면허증을 올려보세요!'
+                ? '눌러서 면허증을 올려보세요!'
                 : canReverify
-                  ? '다시 등록하려면 클릭해주세요!'
+                  ? '다시 등록하려면 눌러주세요!'
                   : me?.verifyStatus === 'verified'
                     ? '면허 인증을 마쳤어요'
                     : '면허를 확인하고 있어요'}
@@ -143,7 +143,7 @@ export function Register({ edit = false }: { edit?: boolean }) {
         <>
           <TextField className="reg-section" label="이름" value={name} onChange={setName} clearable placeholder="면허증에 적힌 이름" autoComplete="name" />
           {nameError && <Notice tone="error">{nameError}</Notice>}
-          <TextField className="reg-section" label="면허번호" value={licenseNo} onChange={setLicenseNo} placeholder="면허번호를 입력해주세요." inputMode="numeric" />
+          <TextField className="reg-section" label="면허번호" value={licenseNo} onChange={setLicenseNo} placeholder="면허번호를 입력해주세요." />
           {licenseError && <Notice tone="error">{licenseError}</Notice>}
           <p className="reg-hint">이름·면허번호는 확인에만 쓰고 저장하지 않아요.</p>
         </>
