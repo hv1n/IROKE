@@ -5,7 +5,7 @@ import { useAuth } from '../account/AuthProvider';
 import { NotificationBell } from '../account/NotificationBell';
 import { BUDGET_LABELS, dday } from '../customer/labels';
 import { PlainHeader, RequestCardRow } from '../customer/parts';
-import { AppScreen, BottomSheet, Button, ChipSelect, Notice, ScreenTitle, TabBar } from '../ui';
+import { AppScreen, BottomSheet, Button, ChipSelect, Notice, PillButton, ScreenTitle, TabBar } from '../ui';
 import searchIcon from '../ui/assets/search.svg';
 import { AlertSettingsSheet } from './AlertSettingsSheet';
 import { VerifyNotice } from './VerifyNotice';
@@ -29,6 +29,8 @@ export function Board() {
   const navigate = useNavigate();
   const regions = useAuth().user?.designer?.regions ?? [];
   const [items, setItems] = useState<BoardItem[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [retryTick, setRetryTick] = useState(0);
   const [filters, setFilters] = useState<BoardFilters>({});
   const [draft, setDraft] = useState<BoardFilters>({});
   const [sheet, setSheet] = useState(false);
@@ -38,18 +40,29 @@ export function Board() {
 
   useEffect(() => {
     let alive = true;
+    setLoading(true);
     setError('');
     designerApi
       .listBoard(filters)
-      .then((list) => alive && setItems(list))
-      .catch((e: Error) => alive && setError(e.message));
+      .then((list) => {
+        if (alive) setItems(list);
+      })
+      .catch((e: Error) => {
+        if (alive) setError(e.message);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
     return () => {
       alive = false;
     };
-  }, [filters]);
+  }, [filters, retryTick]);
 
   const query = q.trim();
-  const shown = (items ?? []).filter((b) => !query || b.styleTag.includes(query) || b.hairTags.some((t) => t.includes(query)));
+  const qLower = query.toLowerCase();
+  const shown = (items ?? []).filter(
+    (b) => !qLower || b.styleTag.toLowerCase().includes(qLower) || b.hairTags.some((t) => t.toLowerCase().includes(qLower)),
+  );
   const extra = [filters.region, filters.difficulty, filters.budget, filters.sort && filters.sort !== 'newest' ? filters.sort : undefined].filter(Boolean).length;
   const filtered = Boolean(filters.treatment) || extra > 0;
   const pick = <K extends keyof BoardFilters>(k: K, v: BoardFilters[K] | All) => setDraft((d) => ({ ...d, [k]: v === ALL ? undefined : v }));
@@ -62,7 +75,7 @@ export function Board() {
       <ScreenTitle
         title={
           <>
-            내 지역 요청 <span className="accent">{items ? `${items.length}개` : ''}</span>
+            내 지역 요청 <span className="accent">{items ? `${shown.length}개` : ''}</span>
           </>
         }
         sub="미용실 주변에 고객님들이 올린 요청이에요."
@@ -108,17 +121,35 @@ export function Board() {
         </div>
       </div>
 
-      {error && <Notice tone="error">{error}</Notice>}
-      {items === null && !error && (
+      {error && (
+        <>
+          <Notice tone="error">{error}</Notice>
+          <div className="retry-row">
+            <PillButton onClick={() => setRetryTick((n) => n + 1)}>다시 불러오기</PillButton>
+          </div>
+        </>
+      )}
+      {loading && !error && (
         <p className="flow-loading" role="status">
           <span className="u-spinner" aria-hidden="true" />
           요청을 불러오고 있어요
         </p>
       )}
-      {items && shown.length === 0 && (
+      {!loading && items && shown.length === 0 && (
         <div className="empty">
           <p>{query ? `‘${query}’에 맞는 요청이 없어요.` : filtered ? '조건에 맞는 요청이 없어요.' : '아직 내 지역에 올라온 요청이 없어요.'}</p>
-          {!query && !filtered && (
+          {query || filtered ? (
+            <Button
+              size="md"
+              variant="secondary"
+              onClick={() => {
+                setQ('');
+                setFilters({});
+              }}
+            >
+              필터 초기화
+            </Button>
+          ) : (
             <Button size="md" variant="secondary" onClick={() => setAlerts(true)}>
               새 요청 알림 받기
             </Button>

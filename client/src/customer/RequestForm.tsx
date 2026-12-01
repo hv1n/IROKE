@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { MARKETPLACE_LIMITS, TIMINGS, type RequestCard, type RequestDetail, type Timing } from '@iroke/shared';
 import { useFlow } from '../flow/FlowProvider';
-import { AppScreen, Button, Checkbox, ChipSelect, Notice, ScreenTitle } from '../ui';
+import { AppScreen, BottomSheet, Button, Checkbox, ChipSelect, Notice, ScreenTitle } from '../ui';
 import exchangeIcon from '../ui/assets/exchange.svg';
 import infoBlue from '../ui/assets/info-blue.png';
 import { draftCards } from './cards';
@@ -27,7 +27,8 @@ export function RequestForm() {
   const { state, promptVersion } = useFlow();
 
   const cards = draftCards(state, promptVersion);
-  const picked = cards.find((c) => c.generationId === params.get('card')) ?? cards.find((c) => c.current) ?? cards[0];
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(() => params.get('card'));
+  const picked = cards.find((c) => c.generationId === selectedCardId) ?? cards.find((c) => c.current) ?? cards[0];
 
   const [existing, setExisting] = useState<RequestDetail | null>(null);
   const [regions, setRegions] = useState<string[]>([]);
@@ -35,6 +36,7 @@ export function RequestForm() {
   const [budget, setBudget] = useState<BudgetChoice | null>(null);
   const [consent, setConsent] = useState(false);
   const [sheet, setSheet] = useState(false);
+  const [cardSheet, setCardSheet] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -110,7 +112,7 @@ export function RequestForm() {
         <>
           {!editing && cards.length > 1 && (
             <div className="req-swap-bar">
-              <button type="button" className="text-icon-button req-swap" onClick={() => navigate(`/designer-request/cards?card=${picked!.generationId}`)}>
+              <button type="button" className="text-icon-button req-swap" onClick={() => setCardSheet(true)}>
                 <img src={exchangeIcon} alt="" />
                 카드 바꾸기
               </button>
@@ -171,6 +173,23 @@ export function RequestForm() {
       )}
 
       <RegionSheet open={sheet} onClose={() => setSheet(false)} regions={regions} onChange={setRegions} title="시술 지역 추가" />
+      <BottomSheet open={cardSheet} onClose={() => setCardSheet(false)} title="카드 바꾸기">
+        <div className="card-list">
+          {cards.map((c) => (
+            <RequestCardRow
+              key={c.generationId}
+              image={c.image}
+              styleTag={c.card.styleTag}
+              summary={hairSummary(c.card.profile)}
+              selected={c.generationId === picked?.generationId}
+              onClick={() => {
+                setSelectedCardId(c.generationId);
+                setCardSheet(false);
+              }}
+            />
+          ))}
+        </div>
+      </BottomSheet>
     </AppScreen>
   );
 }

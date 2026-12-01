@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../account/AuthProvider';
 import { Header } from '../components/Header';
@@ -12,7 +12,12 @@ export function DesignerHome() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const registered = Boolean(user?.designer);
-  const [ask, setAsk] = useState(params.get('needRegister') === '1');
+  const needRegister = params.get('needRegister') === '1';
+  const [ask, setAsk] = useState(needRegister);
+
+  useEffect(() => {
+    if (needRegister && !registered) setAsk(true);
+  }, [needRegister, registered]);
 
   const close = () => {
     setAsk(false);
