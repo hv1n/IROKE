@@ -10,6 +10,8 @@ export interface MyDesigner extends NonNullable<Me['designer']> {
   temperature: number;
   /** 완료된 매칭 수 (등급 계산) */
   completedCount: number;
+  /** 추가 프로필(완료 건수·온도) 로드 완료 여부 — 로딩 중 '신규' 깜빡임 방지 */
+  statsReady: boolean;
   /** 최근 90일 이의 제기 수 (다이아 조건). 불러오기 전에는 undefined */
   recentDisputes90d?: number;
 }
@@ -46,6 +48,7 @@ export function useDesigner(): [MyDesigner | null, () => void] {
       rejectReason: extra?.rejectReason ?? null,
       temperature: extra?.temperature ?? user.temperature,
       completedCount: extra?.completedCount ?? 0,
+      statsReady: extra !== null,
       recentDisputes90d: extra?.recentDisputes90d,
     },
     refresh,

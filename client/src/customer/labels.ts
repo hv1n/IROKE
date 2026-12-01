@@ -71,6 +71,8 @@ export const priceText = (min: number, max: number) => {
 
 /** D-5 (마감까지 남은 날). 지났으면 마감 */
 export function dday(expiresAt: string, now = new Date()): string {
-  const d = Math.ceil((Date.parse(expiresAt) - now.getTime()) / 86_400_000);
-  return d < 0 ? '마감' : d === 0 ? 'D-DAY' : `D-${d}`;
+  const diff = Date.parse(expiresAt) - now.getTime();
+  if (diff <= 0) return '마감';
+  const d = Math.ceil(diff / 86_400_000);
+  return d <= 0 ? 'D-DAY' : `D-${d}`;
 }

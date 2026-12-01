@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { LoginResponse, Me, PutHairProfileRequest } from '@iroke/shared';
-import { clearSavedProfile, loadSavedProfile, saveProfile } from '../flow/lib/storage';
+import { clearSavedProfile, loadSavedProfile, saveProfile, uuid } from '../flow/lib/storage';
 import { API_V2_URL, KAKAO_REST_API_KEY, V2Error, bindAuth, v2 } from './v2api';
 
 /**
@@ -22,7 +22,56 @@ const devAccountFor = (returnTo: string) => (returnTo.startsWith('/pro') ? DEV_A
 
 const KEY = 'iroke.auth';
 const STATE_KEY = 'iroke.kakao.state';
+const STATE_TTL_MS = 10 * 60 * 1000;
 export const KAKAO_CALLBACK_PATH = '/auth/kakao/callback';
+
+interface KakaoState {
+  state: string;
+  returnTo: string;
+  createdAt: number;
+}
+
+function saveKakaoState(entry: KakaoState) {
+  const raw = JSON.stringify(entry);
+  try {
+    localStorage.setItem(STATE_KEY, raw);
+  } catch {
+    // localStorage 불가 시 sessionStorage 폴백
+  }
+  try {
+    sessionStorage.setItem(STATE_KEY, raw);
+  } catch {
+    // 무시
+  }
+}
+
+function readKakaoState(consume: boolean): KakaoState | null {
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem(STATE_KEY) ?? localStorage.getItem(STATE_KEY);
+    if (consume) {
+      sessionStorage.removeItem(STATE_KEY);
+      localStorage.removeItem(STATE_KEY);
+    }
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<KakaoState>;
+    if (!parsed || typeof parsed.state !== 'string' || typeof parsed.returnTo !== 'string') return null;
+    if (typeof parsed.createdAt === 'number' && Date.now() - parsed.createdAt > STATE_TTL_MS) return null;
+    return { state: parsed.state, returnTo: parsed.returnTo, createdAt: parsed.createdAt ?? Date.now() };
+  } catch {
+    return null;
+  }
+}
+
+/** 콜백 실패/취소 시 원래 가려던 경로를 안전하게 꺼낸다 */
+export function takeKakaoReturnTo(): string {
+  const saved = readKakaoState(true);
+  return saved?.returnTo && saved.returnTo.startsWith('/') ? saved.returnTo : DEFAULT_RETURN;
+}
 
 interface Stored {
   accessToken: string;
@@ -66,9 +115,7 @@ async function syncHairProfile(token: string, user: Me) {
   }
   const server = user.hasHairProfile ? await v2.getHairProfile(token) : null;
   if (local && (!server || Date.parse(local.confirmedAt) > Date.parse(server.updatedAt))) {
-    if (local.ownerId !== user.id || !server) {
-      await v2.putHairProfile(token, { profile: local.profile, profileSource: { editedFields: [], confirmedAt: local.confirmedAt } });
-    }
+    await v2.putHairProfile(token, { profile: local.profile, profileSource: { editedFields: [], confirmedAt: local.confirmedAt } });
     saveProfile({ ...local, ownerId: user.id });
   } else if (server) {
     saveProfile({ profile: server.profile, confirmedAt: server.updatedAt, ownerId: user.id });
@@ -79,6 +126,8 @@ interface AuthValue {
   mode: AuthMode;
   user: Me | null;
   token: string | null;
+  /** 모발 프로필 동기화가 끝날 때마다 올라가는 버전 (Landing·My 리렌더용) */
+  profileSyncSeq: number;
   /** 카카오 로그인 시작. 끝나면 returnTo로 돌아온다 */
   login: (returnTo: string) => Promise<void>;
   /** 콜백 화면에서 호출. 돌아갈 경로를 돌려준다 */
@@ -94,6 +143,7 @@ const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [stored, setStored] = useState<Stored | null>(load);
+  const [profileSyncSeq, setProfileSyncSeq] = useState(0);
   const ref = useRef(stored);
   ref.current = stored;
 
@@ -105,16 +155,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const clear = useCallback(() => update(null), [update]);
 
-  // 화면 쪽 API가 토큰을 꺼내 쓰고, 401이면 로그아웃되게 연결
+  // 화면 쪽 API가 토큰을 꺼내 쓰고, 만료되거나 401이면 로그아웃되게 연결
   bindAuth(() => {
     const s = ref.current;
-    return s && s.expiresAt > Date.now() ? s.accessToken : null;
+    if (!s) return null;
+    if (s.expiresAt <= Date.now()) {
+      clear();
+      return null;
+    }
+    return s.accessToken;
   }, clear);
 
   const accept = useCallback(
     (res: LoginResponse) => {
       update({ accessToken: res.accessToken, expiresAt: Date.now() + res.expiresIn * 1000, user: res.user });
-      syncHairProfile(res.accessToken, res.user).catch(() => undefined);
+      syncHairProfile(res.accessToken, res.user)
+        .then(() => setProfileSyncSeq((n) => n + 1))
+        .catch(() => undefined);
     },
     [update],
   );
@@ -136,7 +193,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!stored || AUTH_MODE === 'off') return;
     refreshUser()
-      .then((user) => user && syncHairProfile(stored.accessToken, user))
+      .then((user) => user && syncHairProfile(stored.accessToken, user).then(() => setProfileSyncSeq((n) => n + 1)))
       .catch(() => undefined);
     // 앱을 열 때 한 번만
   }, []);
@@ -148,8 +205,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         accept(await v2.devLogin(devAccountFor(returnTo)));
         return;
       }
-      const state = crypto.randomUUID();
-      sessionStorage.setItem(STATE_KEY, JSON.stringify({ state, returnTo }));
+      const state = uuid();
+      saveKakaoState({ state, returnTo, createdAt: Date.now() });
       const q = new URLSearchParams({ client_id: KAKAO_REST_API_KEY, redirect_uri: redirectUri(), response_type: 'code', state });
       location.assign(`https://kauth.kakao.com/oauth/authorize?${q}`);
     },
@@ -158,8 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const completeKakao = useCallback(
     async (code: string, state: string | null) => {
-      const saved = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? 'null') as { state: string; returnTo: string } | null;
-      sessionStorage.removeItem(STATE_KEY);
+      const saved = readKakaoState(true);
       if (!saved || saved.state !== state) throw new V2Error(400, 'bad_state', '로그인 요청이 만료됐어요. 다시 시도해 주세요.');
       accept(await v2.kakaoLogin(code, redirectUri()));
       return saved.returnTo;
@@ -181,6 +237,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .then(() => {
           const local = loadSavedProfile();
           if (local) saveProfile({ ...local, ownerId: stored.user.id });
+          setProfileSyncSeq((n) => n + 1);
         })
         .catch(() => undefined);
     },
@@ -188,8 +245,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo<AuthValue>(
-    () => ({ mode: AUTH_MODE, user: stored?.user ?? null, token: stored?.accessToken ?? null, login, completeKakao, logout, refreshUser, saveHairProfile }),
-    [stored, login, completeKakao, logout, refreshUser, saveHairProfile],
+    () => ({ mode: AUTH_MODE, user: stored?.user ?? null, token: stored?.accessToken ?? null, profileSyncSeq, login, completeKakao, logout, refreshUser, saveHairProfile }),
+    [stored, profileSyncSeq, login, completeKakao, logout, refreshUser, saveHairProfile],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
