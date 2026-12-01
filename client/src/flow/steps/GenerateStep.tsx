@@ -38,12 +38,16 @@ export function GenerateStep() {
   const error = jobError && jobError.key === key ? jobError : null;
   const elapsed = useElapsed(job?.startedAt);
 
-  // 이 화면에서 시작한 생성이 끝나면 시안 화면으로
+  // 이 화면에서 시작한 생성이 새로 성공했을 때만 시안 화면으로 (같은 조건 재생성 실패 시 에러를 가리지 않는다)
   const wasPending = useRef(pending);
+  const prevGenId = useRef<string | undefined>(result?.generationId);
   useEffect(() => {
-    if (wasPending.current && !pending && result) navigate('/flow/card');
+    if (pending && !wasPending.current) prevGenId.current = result?.generationId;
+    if (wasPending.current && !pending && !error && result && result.generationId !== prevGenId.current) {
+      navigate('/flow/card');
+    }
     wasPending.current = pending;
-  }, [pending, result, navigate]);
+  }, [pending, error, result, navigate]);
 
   const { selfie, reference, profile, styleTag } = state;
   if (!selfie || !reference || !profile || !styleTag) return null;

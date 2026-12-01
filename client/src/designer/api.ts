@@ -64,10 +64,10 @@ export const designerApi = {
   async listMyResponses(tab: DesignerResponseTab): Promise<DesignerResponseItem[]> {
     return (await api.get<Paged<DesignerResponseItem>>(`/designers/me/responses${qs({ tab, limit: LIMIT })}`)).items;
   },
-  /** 탭별 개수 (화면용) */
-  async counts(): Promise<Record<DesignerResponseTab, number>> {
+  /** 모든 탭 목록을 한 번에 불러온다 (중복 호출 방지) */
+  async listAllMyResponses(): Promise<Record<DesignerResponseTab, DesignerResponseItem[]>> {
     const lists = await Promise.all(TABS.map((t) => designerApi.listMyResponses(t)));
-    return Object.fromEntries(TABS.map((t, i) => [t, lists[i]!.length])) as Record<DesignerResponseTab, number>;
+    return Object.fromEntries(TABS.map((t, i) => [t, lists[i]!])) as Record<DesignerResponseTab, DesignerResponseItem[]>;
   },
 
   /** 완료 요청. 결과 사진(최대 2장)은 얼굴을 가린 사본으로 올린다. 손님이 7일 안에 확인하지 않으면 자동 완료 */

@@ -30,23 +30,48 @@ export function DesignerProfile() {
   const [error, setError] = useState('');
 
   useEffect(() => {
+    let alive = true;
+    setError('');
+    setSimilar(false);
+    setSimilarItems(null);
+    setResponse(null);
     Promise.all([customerApi.getDesigner(id), customerApi.getPortfolio(id), customerApi.getReviews(id)])
       .then(([p, f, r]) => {
+        if (!alive) return;
         setProfile(p);
         setPortfolio(f.items);
         setReviews(r.items);
       })
-      .catch((e: Error) => setError(e.message));
-    if (requestId && responseId)
-      customerApi.listResponses(requestId).then(({ items }) => setResponse(items.find((r) => r.id === responseId) ?? null));
+      .catch((e: Error) => {
+        if (alive) setError(e.message);
+      });
+    if (requestId && responseId) {
+      customerApi
+        .listResponses(requestId)
+        .then(({ items }) => {
+          if (alive) setResponse(items.find((r) => r.id === responseId) ?? null);
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      alive = false;
+    };
   }, [id, requestId, responseId]);
 
   useEffect(() => {
     if (!similar || similarItems) return;
+    let alive = true;
     customerApi
       .getPortfolio(id, 'verified', true)
-      .then(({ items }) => setSimilarItems(items))
-      .catch((e: Error) => setError(e.message));
+      .then(({ items }) => {
+        if (alive) setSimilarItems(items);
+      })
+      .catch((e: Error) => {
+        if (alive) setError(e.message);
+      });
+    return () => {
+      alive = false;
+    };
   }, [similar, similarItems, id]);
 
   const shown = tab === 'verified' && similar ? (similarItems ?? []) : portfolio.filter((p) => p.source === tab);

@@ -14,7 +14,13 @@ import { currentGeneration } from '../lib/state';
 import { BeforeAfter } from '../ui/BeforeAfter';
 import { FlowScreen } from '../ui/FlowScreen';
 
-const fileName = () => `iroke-hair-card-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}.png`;
+const fileName = () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `iroke-hair-card-${y}${m}${d}.png`;
+};
 
 /**
  * 6/6 전달카드.
@@ -43,7 +49,11 @@ export function CardStep() {
   const [loginError, setLoginError] = useState('');
   const [message, setMessage] = useState('');
   const blobRef = useRef<Blob | null>(null);
+  const sharingRef = useRef(false);
   const [ready, setReady] = useState(false);
+  const [renderError, setRenderError] = useState(false);
+  const [renderTick, setRenderTick] = useState(0);
+  const [savePreviewUrl, setSavePreviewUrl] = useState<string | null>(null);
 
   useEffect(() => {
     if (!message) return;
@@ -51,49 +61,81 @@ export function CardStep() {
     return () => window.clearTimeout(id);
   }, [message]);
 
+  useEffect(() => {
+    return () => {
+      if (savePreviewUrl) URL.revokeObjectURL(savePreviewUrl);
+    };
+  }, [savePreviewUrl]);
+
   // 저장할 PNG를 미리 그려 둔다 (입력이 멈추면 다시 그림)
   useEffect(() => {
     if (view !== 'card' || !result || !selfie || !profile || !styleTag) return;
     let alive = true;
     setReady(false);
+    setRenderError(false);
     const id = window.setTimeout(async () => {
+      let canvas: HTMLCanvasElement | null = null;
       try {
-        const blob = await canvasToBlob(await renderCard({ after: result.image, styleTag, profile, note, date: new Date() }));
+        canvas = await renderCard({ after: result.image, styleTag, profile, note, date: new Date() });
+        const blob = await canvasToBlob(canvas);
         if (!alive) return;
         blobRef.current = blob;
         setReady(true);
       } catch (err) {
         console.error('[card] 그리기 실패', err);
+        if (alive) setRenderError(true);
+      } finally {
+        if (canvas) {
+          canvas.width = 0;
+          canvas.height = 0;
+        }
       }
     }, 250);
     return () => {
       alive = false;
       window.clearTimeout(id);
     };
-  }, [view, result, selfie, profile, styleTag, note]);
+  }, [view, result, selfie, profile, styleTag, note, renderTick]);
 
   if (!result || !selfie || !profile || !styleTag) return null;
 
-  /** 휴대폰은 공유 시트(사진 앱에 저장 포함), 그 외는 바로 내려받기 */
-  const save = async () => {
-    const blob = blobRef.current;
-    if (!blob) return;
-    const file = new File([blob], fileName(), { type: 'image/png' });
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: 'IROKE 헤어 카드', text: styleTag });
-        return;
-      } catch (err) {
-        if ((err as Error).name === 'AbortError') return;
-      }
-    }
+  const downloadBlob = (blob: Blob) => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = fileName();
     a.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
     setMessage('이미지를 저장했어요.');
+  };
+
+  /** 휴대폰은 공유 시트(사진 앱에 저장 포함), 인앱 브라우저는 길게 눌러 저장 시트, 그 외는 바로 내려받기 */
+  const save = async () => {
+    if (renderError) {
+      setRenderTick((n) => n + 1);
+      return;
+    }
+    const blob = blobRef.current;
+    if (!blob || sharingRef.current) return;
+    const file = new File([blob], fileName(), { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) {
+      sharingRef.current = true;
+      try {
+        await navigator.share({ files: [file], title: 'IROKE 헤어 카드', text: styleTag });
+        return;
+      } catch (err) {
+        if ((err as Error).name === 'AbortError') return;
+      } finally {
+        sharingRef.current = false;
+      }
+    }
+    const isCoarsePointer = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
+    if (isCoarsePointer) {
+      if (savePreviewUrl) URL.revokeObjectURL(savePreviewUrl);
+      setSavePreviewUrl(URL.createObjectURL(blob));
+      return;
+    }
+    downloadBlob(blob);
   };
 
   if (view === 'result') {
@@ -149,11 +191,11 @@ export function CardStep() {
       tone="dark"
       title={'미용사님께 이 카드를\n보여주세요!'}
       sub="시안과 내 모발 상태, 요청 사항을 한 장에 담았어요."
-      onBack={() => setParams({})}
+      onBack={() => setParams({}, { replace: true })}
       bottom={
         <div className="button-row">
-          <Button variant="glass" onClick={save} disabled={!ready}>
-            {ready ? '이미지저장' : '준비 중…'}
+          <Button variant="glass" onClick={save} disabled={!ready && !renderError}>
+            {renderError ? '다시 시도' : ready ? '이미지저장' : '준비 중…'}
           </Button>
           <Button onClick={() => setAskDesigner(true)}>디자이너 구하기</Button>
         </div>
@@ -226,6 +268,31 @@ export function CardStep() {
           )}
           <span className="sheet-charcount">{noteDraft.length}/400</span>
         </div>
+      </BottomSheet>
+
+      <BottomSheet
+        open={Boolean(savePreviewUrl)}
+        onClose={() => setSavePreviewUrl(null)}
+        title="이미지를 길게 눌러 저장해 주세요"
+        footer={
+          <Button
+            variant="secondary"
+            onClick={() => {
+              if (blobRef.current) downloadBlob(blobRef.current);
+              setSavePreviewUrl(null);
+            }}
+          >
+            파일로 내려받기
+          </Button>
+        }
+      >
+        {savePreviewUrl && (
+          <img
+            src={savePreviewUrl}
+            alt="IROKE 전달 카드"
+            style={{ width: '100%', borderRadius: 12, display: 'block', WebkitTouchCallout: 'default' }}
+          />
+        )}
       </BottomSheet>
 
       {/* 로그인 O: 바로 디자이너 구하기 · 로그인 X: 카카오 로그인 뒤 디자이너 구하기로 돌아온다 */}

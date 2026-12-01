@@ -40,26 +40,62 @@ function restore(): FlowState {
   }
 }
 
-/** 큰 이미지는 바뀔 때만 따로 쓴다. 용량 초과면 건너뛴다 (새로고침하면 그 단계부터 다시). */
+/** 큰 이미지는 바뀔 때만 따로 쓴다. 먼저 만료 시안을 비워 공간을 확보하고, 저장 실패 시 오래된 이미지와 새 ID가 섞이지 않게 정리한다. */
 function usePersist(state: FlowState) {
   const prev = useRef<FlowState | null>(null);
   useEffect(() => {
     const { selfie, reference, generations, ...rest } = state;
-    session.set(KEY, JSON.stringify({ ...rest, generations: generations.map(({ image: _image, ...g }) => g) }));
 
-    const writeImage = (key: string, value: string | undefined, before: string | undefined) => {
-      if (value === before) return;
-      if (!value) session.remove(key);
-      else if (!session.set(key, value)) console.warn(`[flow] 저장 공간이 부족해 ${key}를 저장하지 못함`);
-    };
-    writeImage(SELFIE_KEY, selfie, prev.current?.selfie);
-    writeImage(REFERENCE_KEY, reference, prev.current?.reference);
-
+    // 1) 목록에서 빠진 오래된 시안부터 지워 공간을 먼저 확보한다
     const ids = new Set(generations.map((g) => g.generationId));
-    for (const g of generations) {
-      if (!prev.current?.generations.some((p) => p.generationId === g.generationId)) writeImage(GEN_PREFIX + g.generationId, g.image, undefined);
-    }
     for (const key of session.keys(GEN_PREFIX)) if (!ids.has(key.slice(GEN_PREFIX.length))) session.remove(key);
+
+    // 용량이 꽉 차면 가장 오래된 시안부터 지우며 다시 시도한다
+    const setWithEvict = (key: string, value: string, keepId?: string): boolean => {
+      if (session.set(key, value)) return true;
+      for (let i = generations.length - 1; i >= 0; i--) {
+        const gid = generations[i]!.generationId;
+        if (gid === keepId) continue;
+        session.remove(GEN_PREFIX + gid);
+        if (session.set(key, value)) return true;
+      }
+      return false;
+    };
+
+    const writeImage = (key: string, value: string | undefined, before: string | undefined): boolean => {
+      if (value === before) return Boolean(value);
+      if (!value) {
+        session.remove(key);
+        return false;
+      }
+      if (!setWithEvict(key, value)) {
+        session.remove(key);
+        console.warn(`[flow] 저장 공간이 부족해 ${key}를 저장하지 못함`);
+        return false;
+      }
+      return true;
+    };
+
+    const selfieSaved = writeImage(SELFIE_KEY, selfie, prev.current?.selfie);
+    const refSaved = writeImage(REFERENCE_KEY, reference, prev.current?.reference);
+
+    const savedGenerations: Omit<Generation, 'image'>[] = [];
+    for (const g of generations) {
+      const { image, ...meta } = g;
+      const already = prev.current?.generations.some((p) => p.generationId === g.generationId);
+      const ok = already ? Boolean(session.get(GEN_PREFIX + g.generationId)) : setWithEvict(GEN_PREFIX + g.generationId, image, g.generationId);
+      if (ok) savedGenerations.push(meta);
+    }
+
+    session.set(
+      KEY,
+      JSON.stringify({
+        ...rest,
+        selfieId: selfieSaved ? rest.selfieId : undefined,
+        referenceId: refSaved ? rest.referenceId : undefined,
+        generations: savedGenerations,
+      }),
+    );
     prev.current = state;
   }, [state]);
 }
@@ -86,7 +122,7 @@ interface FlowContextValue {
 const FlowContext = createContext<FlowContextValue | null>(null);
 
 export function FlowProvider({ children }: { children: ReactNode }) {
-  const [state, dispatch] = useReducer(flowReducer, undefined, restore);
+  const [state, rawDispatch] = useReducer(flowReducer, undefined, restore);
   usePersist(state);
 
   const [status, setStatus] = useState<StatusResponse>();
@@ -111,42 +147,69 @@ export function FlowProvider({ children }: { children: ReactNode }) {
   const [job, setJob] = useState<GenerationJob | null>(null);
   const [jobError, setJobError] = useState<FlowContextValue['jobError']>(null);
   const running = useRef(false);
+  const genEpoch = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const dispatch = useCallback<Dispatch<FlowAction>>((action) => {
+    if (action.type === 'reset') {
+      genEpoch.current += 1;
+      abortRef.current?.abort();
+      abortRef.current = null;
+      running.current = false;
+      setJob(null);
+      setJobError(null);
+    }
+    rawDispatch(action);
+  }, []);
 
   const startGeneration = useCallback(async () => {
     const s = stateRef.current;
     const key = inputKey(s, promptVersion);
     if (running.current || !key || !s.selfie || !s.reference || !s.profile || !s.profileSource || !s.styleTag || !s.styleSource) return;
     running.current = true;
+    const epoch = ++genEpoch.current;
+    const ac = new AbortController();
+    abortRef.current = ac;
     const started = performance.now();
     setJobError(null);
     setJob({ key, startedAt: Date.now() });
     try {
       // 비슷한 스타일을 고르면 레퍼런스 사진 대신 그 스타일의 특징 한 줄로 만든다
       const similar = s.styleSource.chosen === 'similar' ? s.styleAnalysis?.similarStyles[s.styleSource.similarIndex ?? -1] : undefined;
-      const res = await api.generate({
-        selfie: s.selfie,
-        ...(similar ? { styleDescription: similar.description } : { reference: s.reference }),
-        styleTag: s.styleTag,
-        profile: s.profile,
-        profileSource: s.profileSource,
-        styleSource: s.styleSource,
-      });
+      const timeoutSignal = AbortSignal.timeout(75_000);
+      const signal = typeof AbortSignal.any === 'function' ? AbortSignal.any([ac.signal, timeoutSignal]) : ac.signal;
+      const res = await api.generate(
+        {
+          selfie: s.selfie,
+          ...(similar ? { styleDescription: similar.description } : { reference: s.reference }),
+          styleTag: s.styleTag,
+          profile: s.profile,
+          profileSource: s.profileSource,
+          styleSource: s.styleSource,
+        },
+        signal,
+      );
       // 표시 가능한 상태까지를 end-to-end 시간으로 잰다
       await loadImage(res.image)
         .then((img) => img.decode())
         .catch(() => undefined);
+      if (epoch !== genEpoch.current) return;
       const clientLatencyMs = Math.round(performance.now() - started);
       const { image, generationId, model, latencyMs } = res;
-      dispatch({
+      rawDispatch({
         type: 'addGeneration',
         generation: { key: inputKey(s, res.promptVersion) ?? key, generationId, image, model, promptVersion: res.promptVersion, latencyMs, createdAt: new Date().toISOString() },
       });
       api.reportTiming(generationId, { clientLatencyMs }).catch(() => undefined);
     } catch (err) {
+      if (epoch !== genEpoch.current) return;
       setJobError({ key, code: err instanceof ApiRequestError ? err.code : 'generation_failed' });
     } finally {
-      running.current = false;
-      setJob(null);
+      if (epoch === genEpoch.current) {
+        abortRef.current = null;
+        running.current = false;
+        setJob(null);
+      }
     }
   }, [promptVersion]);
 
@@ -162,7 +225,7 @@ export function FlowProvider({ children }: { children: ReactNode }) {
       jobError,
       startGeneration: () => void startGeneration(),
     }),
-    [state, status, statusError, promptVersion, job, jobError, startGeneration],
+    [state, dispatch, status, statusError, promptVersion, job, jobError, startGeneration],
   );
 
   return <FlowContext.Provider value={value}>{children}</FlowContext.Provider>;

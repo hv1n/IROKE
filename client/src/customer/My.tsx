@@ -8,7 +8,7 @@ import { CUSTOMER_TABS } from './tabs';
 
 /** 손님 마이 (Figma에 화면 없음 → 공통 컴포넌트로 구성) */
 export function My() {
-  const { user, logout } = useAuth();
+  const { user, logout, profileSyncSeq: _sync } = useAuth();
   const navigate = useNavigate();
   const saved = loadSavedProfile();
   return (
@@ -32,7 +32,7 @@ export function My() {
             </dl>
             <p className="section-sub">{new Date(saved.confirmedAt).toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\.$/, '').replaceAll(' ', '')}에 확정</p>
             <div className="button-row">
-              <Button size="md" variant="secondary" onClick={() => navigate('/profile')}>
+              <Button size="md" variant="secondary" onClick={() => navigate('/profile?returnTo=/my')}>
                 확인·수정하기
               </Button>
             </div>

@@ -12,14 +12,14 @@ import { VerifyNotice } from './VerifyNotice';
 import { useDesigner } from './useDesigner';
 import { DESIGNER_TABS, DESIGNER_TAB_LABELS } from './tabs';
 
-const district = (r: string) => r.split(' ').slice(1).join(' ');
+const district = (r: string) => r.split(' ').slice(1).join(' ') || r;
 
 /** 디자이너 마이페이지 (Figma 547:5872) */
 export function DesignerMy() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const notice = (location.state as { notice?: 'verify' | 'saved' } | null)?.notice;
+  const [notice] = useState<'verify' | 'saved' | undefined>(() => (location.state as { notice?: 'verify' | 'saved' } | null)?.notice);
   const [me] = useDesigner();
   const [alerts, setAlerts] = useState(false);
   if (!me) return null;
@@ -34,11 +34,11 @@ export function DesignerMy() {
         <div className="resp-card__head">
           <Avatar size={31} />
           <span className="resp-card__nick">{user?.nickname}</span>
-          <GradeBadge count={me.completedCount} temperature={me.temperature} disputes={me.recentDisputes90d} showCount={false} />
+          {me.statsReady && <GradeBadge count={me.completedCount} temperature={me.temperature} disputes={me.recentDisputes90d} showCount={false} />}
         </div>
         <p className="resp-card__shop">{me.shopName}</p>
         <p className="designer-card__shop">
-          {me.shopName} · {me.regions.map(district).join(', ')} · {me.temperature.toFixed(1)}°
+          {me.regions.map(district).join(', ')} · {me.temperature.toFixed(1)}°
         </p>
         {me.instagram && (
           <p className="designer-card__insta">

@@ -63,11 +63,30 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
   return lines;
 }
 
-/** 칸보다 길면 글자를 줄여 한 줄에 맞춘다 */
-function fitText(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, maxWidth: number) {
+/** 칸보다 길면 글자를 줄이고, 최소 크기에서도 넘치면 말줄임표로 자른다 */
+function fitText(ctx: CanvasRenderingContext2D, text: string, weight: number, size: number, maxWidth: number): string {
   let s = size;
   ctx.font = font(weight, s);
   while (s > size * 0.7 && ctx.measureText(text).width > maxWidth) ctx.font = font(weight, --s);
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let out = text;
+  while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) out = out.slice(0, -1);
+  return `${out}…`;
+}
+
+function roundRectPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  const rad = Math.min(r, w / 2, h / 2);
+  ctx.moveTo(x + rad, y);
+  ctx.arcTo(x + w, y, x + w, y + h, rad);
+  ctx.arcTo(x + w, y + h, x, y + h, rad);
+  ctx.arcTo(x, y + h, x, y, rad);
+  ctx.arcTo(x, y, x + w, y, rad);
+  ctx.closePath();
 }
 
 function coverImage(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, y: number, w: number, h: number) {
@@ -78,18 +97,27 @@ function coverImage(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: num
 }
 
 export async function renderCard(input: CardInput): Promise<HTMLCanvasElement> {
-  await Promise.all([document.fonts.load(font(700, 40), '가'), document.fonts.load(font(400, 30), '가'), document.fonts.load(font(600, 40), '가')]).catch(() => undefined);
-  const after = await loadImage(input.after);
   const cells: [string, string][] = [...profileSummary(input.profile), ['시술 이력', historyKinds(input.profile)]];
+  const sampleText = `IROKE0123456789.요청사항${input.styleTag}${input.note}${cells.flat().join('')}${FOOTER}`;
+  await Promise.all([
+    document.fonts.load(font(700, 40), sampleText),
+    document.fonts.load(font(600, 40), sampleText),
+    document.fonts.load(font(500, 30), sampleText),
+    document.fonts.load(font(400, 30), sampleText),
+    document.fonts.ready,
+  ]).catch(() => undefined);
+  const after = await loadImage(input.after);
 
   // 1) 높이를 정하기 위해 글줄을 먼저 잰다
-  const { ctx: measure } = makeCanvas(1, 1);
+  const { canvas: measureCanvas, ctx: measure } = makeCanvas(1, 1);
   measure.font = font(600, STYLE.size);
   const styleLines = wrap(measure, input.styleTag, CARD_W - INFO_PAD.side * 2);
   measure.font = font(400, NOTE.text);
   const noteLines = wrap(measure, input.note.trim() || '-', CARD_W - NOTE.padSide * 2);
   measure.font = font(400, 30);
   const footerLines = wrap(measure, FOOTER, CARD_W);
+  measureCanvas.width = 0;
+  measureCanvas.height = 0;
 
   const rows = Math.ceil(cells.length / GRID.cols);
   const rowH = GRID.labelLine + GRID.valueLine;
@@ -123,8 +151,7 @@ export async function renderCard(input: CardInput): Promise<HTMLCanvasElement> {
   ctx.shadowOffsetX = 6 * S;
   ctx.shadowOffsetY = 8 * S;
   ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
-  ctx.beginPath();
-  ctx.roundRect(X, noteTop, CARD_W, noteH, NOTE.r);
+  roundRectPath(ctx, X, noteTop, CARD_W, noteH, NOTE.r);
   ctx.fill();
   ctx.restore();
 
@@ -143,14 +170,12 @@ export async function renderCard(input: CardInput): Promise<HTMLCanvasElement> {
   ctx.shadowOffsetX = 6 * S;
   ctx.shadowOffsetY = 8 * S;
   ctx.fillStyle = '#f5f5f5';
-  ctx.beginPath();
-  ctx.roundRect(X, photoTop, CARD_W, PHOTO_H, PHOTO_R);
+  roundRectPath(ctx, X, photoTop, CARD_W, PHOTO_H, PHOTO_R);
   ctx.fill();
   ctx.restore();
 
   ctx.save();
-  ctx.beginPath();
-  ctx.roundRect(X, photoTop, CARD_W, PHOTO_H, PHOTO_R);
+  roundRectPath(ctx, X, photoTop, CARD_W, PHOTO_H, PHOTO_R);
   ctx.clip();
   coverImage(ctx, after, X, photoTop, CARD_W, PHOTO_H);
   // 아래쪽 정보 영역 그라데이션 (투명 → #212121 72%)
@@ -174,10 +199,10 @@ export async function renderCard(input: CardInput): Promise<HTMLCanvasElement> {
     const cx = left + (i % GRID.cols) * (colW + GRID.colGap);
     const cy = y + Math.floor(i / GRID.cols) * (rowH + GRID.rowGap);
     ctx.fillStyle = TEXT;
-    fitText(ctx, label, 400, GRID.label, colW);
-    ctx.fillText(label, cx, cy + GRID.labelLine * 0.8);
-    fitText(ctx, value, 700, GRID.value, colW);
-    ctx.fillText(value, cx, cy + GRID.labelLine + GRID.valueLine * 0.8);
+    const fittedLabel = fitText(ctx, label, 400, GRID.label, colW);
+    ctx.fillText(fittedLabel, cx, cy + GRID.labelLine * 0.8, colW);
+    const fittedValue = fitText(ctx, value, 700, GRID.value, colW);
+    ctx.fillText(fittedValue, cx, cy + GRID.labelLine + GRID.valueLine * 0.8, colW);
   });
   ctx.restore();
 

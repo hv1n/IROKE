@@ -123,8 +123,8 @@ export function Register({ edit = false }: { edit?: boolean }) {
 
       <section className="reg-section">
         <p className="u-field__label">면허증 사진</p>
-        <button type="button" className={`license-box${license || edit ? ' is-done' : ''}`} onClick={() => setCamera(true)} disabled={!canReverify}>
-          {license || edit ? <img className="license-box__done" src={uploadDone} alt="" /> : <img src={cameraIcon} alt="" />}
+        <button type="button" className={`license-box${license || (edit && !canReverify) ? ' is-done' : ''}`} onClick={() => setCamera(true)} disabled={!canReverify}>
+          {license || (edit && !canReverify) ? <img className="license-box__done" src={uploadDone} alt="" /> : <img src={cameraIcon} alt="" />}
           <span>
             {license
               ? '업로드를 완료했어요!'
@@ -162,7 +162,9 @@ export function Register({ edit = false }: { edit?: boolean }) {
       <TextField className="reg-section" label="인스타계정 (선택)" value={instagram} onChange={setInstagram} placeholder="@아이디" />
       {instaError && <Notice tone="error">{instaError}</Notice>}
 
-      <p className="info-box reg-info">{'인증은 영업일 기준 1~2일 걸려요.\n인증 전에는 게시판을 볼 수만 있어요.'}</p>
+      {me?.verifyStatus !== 'verified' && (
+        <p className="info-box reg-info">{'인증은 영업일 기준 1~2일 걸려요.\n인증 전에는 게시판을 볼 수만 있어요.'}</p>
+      )}
       <RegionSheet open={sheet} onClose={() => setSheet(false)} regions={regions} onChange={setRegions} title="활동지역 추가" />
     </AppScreen>
   );

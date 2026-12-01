@@ -23,6 +23,7 @@ export function Responses() {
   const [sortSheet, setSortSheet] = useState(false);
   const [draftSort, setDraftSort] = useState<ResponseSort>(sort);
   const [accepting, setAccepting] = useState<ResponseCard | null>(null);
+  const [tick, setTick] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -38,7 +39,7 @@ export function Responses() {
     return () => {
       alive = false;
     };
-  }, [id, sort]);
+  }, [id, sort, tick]);
 
   const live = items?.filter((r) => r.status !== 'not_selected') ?? [];
 
@@ -121,7 +122,7 @@ export function Responses() {
       >
         <WheelPicker label="정렬 기준" value={draftSort} options={SORTS} onChange={setDraftSort} />
       </BottomSheet>
-      <AcceptSheet response={accepting} onClose={() => setAccepting(null)} />
+      <AcceptSheet response={accepting} onClose={() => setAccepting(null)} onAccepted={() => setTick((n) => n + 1)} />
     </AppScreen>
   );
 }
