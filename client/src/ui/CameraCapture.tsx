@@ -57,11 +57,14 @@ function grab(v: HTMLVideoElement, mirror: boolean, crop?: { sx: number; sy: num
 /**
  * 촬영 화면 (Figma 459:1008 셀카 · 547:4958 면허증).
  * 카메라 영상은 전체 화면 높이가 아니라 촬영 틀 크기에 맞춰 스케일한다(강제 2배 확대 방지).
- * 촬영 틀 밖은 반투명 검정으로 덮고, 틀 안의 영역을 그대로 찍는다. 카메라를 못 쓰면 파일업로드만 남긴다.
+ * 틀 밖에는 같은 영상을 화면 가득 흐리게 깔고 반투명 검정으로 덮는다(배경이 움직여 보이게).
+ * 틀 안의 영역을 그대로 찍는다. 카메라를 못 쓰면 파일업로드만 남긴다.
  */
 export function CameraCapture({ facing, frame, guide, overlay, tips, process, onDone, onBack }: CameraCaptureProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  /** 틀 밖 배경용 (같은 스트림, 화면 가득·흐리게) */
+  const backdropRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -109,6 +112,7 @@ export function CameraCapture({ facing, frame, guide, overlay, tips, process, on
           track.applyConstraints({ advanced: [{ zoom: caps.zoom.min } as MediaTrackConstraintSet] }).catch(() => undefined);
         }
         if (videoRef.current) videoRef.current.srcObject = stream;
+        if (backdropRef.current) backdropRef.current.srcObject = stream;
         setPhase('live');
       })
       .catch(() => alive && setPhase('unavailable'));
@@ -145,12 +149,14 @@ export function CameraCapture({ facing, frame, guide, overlay, tips, process, on
     setShot(grab(v, mirror, frameCrop(v, f, mirror)));
     fullRef.current = grab(v, mirror);
     v.pause();
+    backdropRef.current?.pause();
     setPhase('shot');
   };
 
   const retake = () => {
     setError('');
     void videoRef.current?.play();
+    void backdropRef.current?.play();
     setPhase('live');
   };
 
@@ -159,6 +165,16 @@ export function CameraCapture({ facing, frame, guide, overlay, tips, process, on
   const live = phase === 'live' || phase === 'shot';
   return (
     <div ref={rootRef} className={`camera${live ? ' is-live' : ''}`}>
+      <video
+        ref={backdropRef}
+        className={`camera__backdrop${mirror ? ' is-mirror' : ''}`}
+        aria-hidden="true"
+        tabIndex={-1}
+        autoPlay
+        playsInline
+        muted
+        hidden={!live}
+      />
       <video
         ref={videoRef}
         className={`camera__live${mirror ? ' is-mirror' : ''}`}

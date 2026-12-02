@@ -24,6 +24,7 @@ import { once } from '../lib/once';
 import { confirmProfile, editedFields } from '../lib/profile';
 import { classifierTestMode, clearSavedProfile, loadSavedProfile, saveProfile } from '../lib/storage';
 import { FlowScreen } from '../ui/FlowScreen';
+import { isInternalPath } from '../../lib/safePath';
 
 const opts = <K extends string | number>(labels: Record<K, string>, keys: K[]) => keys.map((value) => ({ value, label: labels[value] }));
 
@@ -205,7 +206,7 @@ export function ProfileStep() {
     // 로그인했으면 서버 모발 프로필에도 저장 (디자이너 구하기·다음 방문에 쓴다)
     saveHairProfile({ profile, profileSource });
     const returnTo = params.get('returnTo');
-    navigate(returnTo && returnTo.startsWith('/') ? returnTo : selfie ? '/flow/reference' : '/start');
+    navigate(isInternalPath(returnTo) ? returnTo : selfie ? '/flow/reference' : '/start');
   };
 
   const saved = state.profileOrigin === 'saved' ? loadSavedProfile() : null;

@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { LoginResponse, Me, PutHairProfileRequest } from '@iroke/shared';
 import { clearSavedProfile, loadSavedProfile, saveProfile, uuid } from '../flow/lib/storage';
 import { API_V2_URL, KAKAO_REST_API_KEY, V2Error, bindAuth, v2 } from './v2api';
+import { isInternalPath } from '../lib/safePath';
 
 /**
  * 로그인 방식
@@ -70,7 +71,7 @@ function readKakaoState(consume: boolean): KakaoState | null {
 /** 콜백 실패/취소 시 원래 가려던 경로를 안전하게 꺼낸다 */
 export function takeKakaoReturnTo(): string {
   const saved = readKakaoState(true);
-  return saved?.returnTo && saved.returnTo.startsWith('/') ? saved.returnTo : DEFAULT_RETURN;
+  return isInternalPath(saved?.returnTo) ? saved.returnTo : DEFAULT_RETURN;
 }
 
 interface Stored {
@@ -218,7 +219,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const saved = readKakaoState(true);
       if (!saved || saved.state !== state) throw new V2Error(400, 'bad_state', '로그인 요청이 만료됐어요. 다시 시도해 주세요.');
       accept(await v2.kakaoLogin(code, redirectUri()));
-      return saved.returnTo;
+      return isInternalPath(saved.returnTo) ? saved.returnTo : DEFAULT_RETURN;
     },
     [accept],
   );
