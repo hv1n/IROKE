@@ -204,6 +204,24 @@
   transform: scaleX(-1);
 }
 
+/* 틀 밖 배경: 같은 영상을 화면 가득 흐리게 (틀 밖 반투명 검정 아래로 움직임이 비친다) */
+.camera__backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -3;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(14px);
+  /* 흐림 가장자리의 비침을 감춘다 */
+  transform: scale(1.08);
+  pointer-events: none;
+}
+
+.camera__backdrop.is-mirror {
+  transform: scale(-1.08, 1.08);
+}
+
 .camera__top {
   align-self: stretch;
 }
@@ -226,7 +244,7 @@
   border-radius: 12px;
 }
 
-.camera > :not(.camera__live, .camera__frame) {
+.camera > :not(.camera__live, .camera__backdrop, .camera__frame) {
   position: relative;
   z-index: 1;
 }
