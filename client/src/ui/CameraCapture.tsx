@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { CSSProperties, ReactNode } from 'react';
 import { BackButton } from './StepHeader';
 import { Button } from './Button';
+import { AUTO_SAMPLE_MS, AUTO_STEADY_MS, AUTO_WARMUP_MS, isSteadySharp, sampleGray } from './autoCapture';
 
 type Phase = 'starting' | 'live' | 'shot' | 'unavailable';
 
@@ -19,6 +20,11 @@ interface CameraCaptureProps {
   /** source = 찍었는지·파일로 올렸는지, original = 처리 전 원본 (셀카 전처리는 원본에서 시작) */
   onDone: (image: string, meta: { source: 'camera' | 'upload'; original: Blob }) => void;
   onBack: () => void;
+  /**
+   * 틀 안 화면이 잠깐 흔들림 없이 또렷하면 자동으로 찍는다 (면허증).
+   * 촬영 중 오른쪽 버튼은 '등록하기'가 되어 바로 찍고 등록한다.
+   */
+  autoCapture?: boolean;
 }
 
 /** 촬영 틀 밖(문구·안내·버튼)에 쓰는 높이 (px). 화면이 낮으면 틀을 줄여 한 화면에 들어가게 한다 */
@@ -60,7 +66,7 @@ function grab(v: HTMLVideoElement, mirror: boolean, crop?: { sx: number; sy: num
  * 틀 밖에는 같은 영상을 화면 가득 흐리게 깔고 반투명 검정으로 덮는다(배경이 움직여 보이게).
  * 틀 안의 영역을 그대로 찍는다. 카메라를 못 쓰면 파일업로드만 남긴다.
  */
-export function CameraCapture({ facing, frame, guide, overlay, tips, process, onDone, onBack }: CameraCaptureProps) {
+export function CameraCapture({ facing, frame, guide, overlay, tips, process, onDone, onBack, autoCapture = false }: CameraCaptureProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   /** 틀 밖 배경용 (같은 스트림, 화면 가득·흐리게) */
@@ -142,16 +148,47 @@ export function CameraCapture({ facing, frame, guide, overlay, tips, process, on
     }
   };
 
+  /** 틀 안 사진과 전체 사진을 찍고 영상을 멈춘다 */
   const capture = () => {
     const v = videoRef.current;
     const f = frameRef.current;
-    if (!v || !f || !v.videoWidth) return;
-    setShot(grab(v, mirror, frameCrop(v, f, mirror)));
+    if (!v || !f || !v.videoWidth) return null;
+    const image = grab(v, mirror, frameCrop(v, f, mirror));
+    setShot(image);
     fullRef.current = grab(v, mirror);
     v.pause();
     backdropRef.current?.pause();
     setPhase('shot');
+    return image;
   };
+  const captureRef = useRef(capture);
+  captureRef.current = capture;
+
+  // 자동 촬영: 촬영 중(live)일 때만 틀 안을 주기적으로 살핀다
+  useEffect(() => {
+    if (!autoCapture || phase !== 'live' || busy) return;
+    const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    if (!ctx) return;
+    const startedAt = performance.now();
+    let prev: Float32Array | null = null;
+    let steadySince: number | null = null;
+    const id = window.setInterval(() => {
+      const v = videoRef.current;
+      const f = frameRef.current;
+      if (!v || !f || !v.videoWidth || v.paused) return;
+      const { gray, w, h } = sampleGray(v, frameCrop(v, f, mirror), ctx);
+      const ok = isSteadySharp(gray, prev, w, h);
+      prev = gray;
+      const now = performance.now();
+      if (!ok || now - startedAt < AUTO_WARMUP_MS) {
+        steadySince = null;
+        return;
+      }
+      steadySince ??= now;
+      if (now - steadySince >= AUTO_STEADY_MS) captureRef.current();
+    }, AUTO_SAMPLE_MS);
+    return () => window.clearInterval(id);
+  }, [autoCapture, phase, busy, mirror]);
 
   const retake = () => {
     setError('');
@@ -231,9 +268,23 @@ export function CameraCapture({ facing, frame, guide, overlay, tips, process, on
             <Button variant="glass" disabled={busy} onClick={() => fileRef.current?.click()}>
               {busy ? '처리 중…' : '파일업로드'}
             </Button>
-            <Button variant="light" onClick={capture} disabled={phase !== 'live' || busy}>
-              촬영하기
-            </Button>
+            {autoCapture ? (
+              // 자동 촬영을 기다리지 않고 지금 화면을 바로 찍어 등록한다
+              <Button
+                variant="light"
+                disabled={phase !== 'live' || busy}
+                onClick={async () => {
+                  const image = capture();
+                  if (image) await finish(await toBlob(image), 'camera', fullRef.current ? await toBlob(fullRef.current) : undefined);
+                }}
+              >
+                등록하기
+              </Button>
+            ) : (
+              <Button variant="light" onClick={capture} disabled={phase !== 'live' || busy}>
+                촬영하기
+              </Button>
+            )}
           </>
         )}
       </div>

@@ -849,8 +849,8 @@
 .hair-card__info {
   position: absolute;
   inset: auto 0 0;
-  padding: 50px 31px 30px;
-  background: linear-gradient(to bottom, rgba(47, 47, 47, 0), #212121 72%);
+  padding: 50px 31px 36px;
+  background: linear-gradient(to bottom, rgba(47, 47, 47, 0), #212121);
 }
 
 .hair-card__style {
@@ -862,8 +862,9 @@
 
 .hair-card__grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 19px 12px;
+  /* Figma 459:711: 세 칸이 31 · 134 · 238px에서 시작 (카드 안쪽 폭 260px 기준 40% · 40% · 나머지) */
+  grid-template-columns: 40% 40% 1fr;
+  gap: 19px 0;
   margin: 12px 0 0;
 }
 
@@ -874,6 +875,8 @@
 
 .hair-card__grid dd {
   margin: 0;
+  padding-right: 6px;
+  word-break: keep-all;
   font-size: 12px;
   font-weight: 700;
   line-height: 16px;
@@ -882,10 +885,10 @@
 .hair-card__note {
   display: block;
   width: 100%;
-  margin-top: -40px;
-  padding: 61px 22px 26px;
+  margin-top: 23px;
+  padding: 26px 22px 28px;
   border: 0;
-  border-radius: 41.378px;
+  border-radius: 30px;
   background: rgba(255, 255, 255, 0.26);
   box-shadow: 6.207px 8.276px 34.344px rgba(0, 0, 0, 0.1);
   color: inherit;
@@ -919,7 +922,7 @@ button.hair-card__note:active {
 
 .hair-card__note-text {
   display: block;
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   font-size: 13px;
   line-height: 1.5;
   white-space: pre-line;
