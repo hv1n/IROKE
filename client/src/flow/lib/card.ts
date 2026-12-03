@@ -30,10 +30,11 @@ const FOOTER = 'AI 시안은 참고용이에요. 실제 결과는 모발 상태�
 // 카드 치수 (flow.css .hair-card와 같은 값 × S)
 const PHOTO_H = 444 * S;
 const PHOTO_R = 39 * S;
-const INFO_PAD = { top: 50 * S, side: 31 * S, bottom: 30 * S };
+const INFO_PAD = { top: 50 * S, side: 31 * S, bottom: 36 * S };
 const STYLE = { size: 22 * S, line: 33 * S, gap: 12 * S };
-const GRID = { cols: 3, colGap: 12 * S, rowGap: 19 * S, label: 11 * S, labelLine: 15 * S, value: 12 * S, valueLine: 16 * S };
-const NOTE = { overlap: 40 * S, padTop: 61 * S, padSide: 22 * S, padBottom: 26 * S, r: 41 * S, title: 17 * S, titleLine: 26 * S, gap: 6 * S, text: 13 * S, textLine: 20 * S };
+// 세 칸은 안쪽 폭의 0 · 40 · 80% 지점에서 시작 (Figma 459:711)
+const GRID = { cols: 3, colStarts: [0, 0.4, 0.8], colPad: 6 * S, rowGap: 19 * S, label: 11 * S, labelLine: 15 * S, value: 12 * S, valueLine: 16 * S };
+const NOTE = { marginTop: 23 * S, padTop: 26 * S, padSide: 22 * S, padBottom: 28 * S, r: 30 * S, title: 17 * S, titleLine: 26 * S, gap: 4 * S, text: 13 * S, textLine: 20 * S };
 
 const font = (weight: number, size: number) => `${weight} ${size}px ${FONT}`;
 const formatDate = (d: Date) => `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`;
@@ -123,7 +124,7 @@ export async function renderCard(input: CardInput): Promise<HTMLCanvasElement> {
   const rowH = GRID.labelLine + GRID.valueLine;
   const infoH = INFO_PAD.top + styleLines.length * STYLE.line + STYLE.gap + rows * rowH + (rows - 1) * GRID.rowGap + INFO_PAD.bottom;
   const photoTop = TOP;
-  const noteTop = photoTop + PHOTO_H - NOTE.overlap;
+  const noteTop = photoTop + PHOTO_H + NOTE.marginTop;
   const noteH = NOTE.padTop + NOTE.titleLine + NOTE.gap + noteLines.length * NOTE.textLine + NOTE.padBottom;
   const footerTop = noteTop + noteH + 60;
   const H = footerTop + footerLines.length * 44 + BOTTOM;
@@ -144,7 +145,7 @@ export async function renderCard(input: CardInput): Promise<HTMLCanvasElement> {
   ctx.fillText(formatDate(input.date), X + CARD_W, 96);
   ctx.textAlign = 'left';
 
-  // 요청사항 패널 (사진 카드 뒤로 겹친다)
+  // 요청사항 패널 (사진 카드 아래에 따로)
   ctx.save();
   ctx.shadowColor = 'rgba(0, 0, 0, 0.1)';
   ctx.shadowBlur = 34 * S;
@@ -182,7 +183,6 @@ export async function renderCard(input: CardInput): Promise<HTMLCanvasElement> {
   const infoTop = photoTop + PHOTO_H - infoH;
   const grad = ctx.createLinearGradient(0, infoTop, 0, photoTop + PHOTO_H);
   grad.addColorStop(0, 'rgba(47, 47, 47, 0)');
-  grad.addColorStop(0.72, '#212121');
   grad.addColorStop(1, '#212121');
   ctx.fillStyle = grad;
   ctx.fillRect(X, infoTop, CARD_W, infoH);
@@ -194,9 +194,14 @@ export async function renderCard(input: CardInput): Promise<HTMLCanvasElement> {
   styleLines.forEach((line, i) => ctx.fillText(line, left, y + STYLE.line * 0.75 + i * STYLE.line));
   y += styleLines.length * STYLE.line + STYLE.gap;
 
-  const colW = (CARD_W - INFO_PAD.side * 2 - GRID.colGap * (GRID.cols - 1)) / GRID.cols;
+  const inner = CARD_W - INFO_PAD.side * 2;
   cells.forEach(([label, value], i) => {
-    const cx = left + (i % GRID.cols) * (colW + GRID.colGap);
+    const col = i % GRID.cols;
+    const start = GRID.colStarts[col]! * inner;
+    // 마지막 칸은 카드 오른쪽 여백까지 쓸 수 있다
+    const end = col < GRID.cols - 1 ? GRID.colStarts[col + 1]! * inner : inner + INFO_PAD.side;
+    const colW = end - start - GRID.colPad;
+    const cx = left + start;
     const cy = y + Math.floor(i / GRID.cols) * (rowH + GRID.rowGap);
     ctx.fillStyle = TEXT;
     const fittedLabel = fitText(ctx, label, 400, GRID.label, colW);

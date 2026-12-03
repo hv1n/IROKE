@@ -6,9 +6,6 @@ import { PlainHeader } from '../customer/parts';
 import { RegionChips, RegionSheet } from '../customer/RegionSheet';
 import { AppScreen, Button, CameraCapture, Notice, PillButton, ScreenTitle, TextField } from '../ui';
 import cameraIcon from '../ui/assets/camera.svg';
-import tipLandscape from '../ui/assets/tip-landscape.svg';
-import tipLight from '../ui/assets/tip-light.svg';
-import tipSharp from '../ui/assets/tip-sharp.svg';
 import uploadDone from '../ui/assets/upload-done.svg';
 import { designerApi } from './api';
 
@@ -22,7 +19,7 @@ const isHttpsUrl = (v: string) => {
 };
 
 /**
- * 디자이너 등록 (Figma 547:4759 업로드 전 · 547:5024 업로드 완료 · 547:4958 면허증 촬영)
+ * 디자이너 등록 (Figma 547:4759 업로드 전 · 547:5024 업로드 완료 · 면허증 촬영은 세로 틀 + 자동 촬영)
  * 프로필 수정 (547:6073): 면허증을 다시 올리면 재인증, 아니면 매장 정보만 바꾼다.
  */
 export function Register({ edit = false }: { edit?: boolean }) {
@@ -56,28 +53,14 @@ export function Register({ edit = false }: { edit?: boolean }) {
     return (
       <CameraCapture
         facing="environment"
-        frame={{ width: 342, height: 207 }}
-        guide={'영역 안에 면허증이 꽉 차도록 맞추고\n촬영 버튼을 눌러 주세요.'}
+        frame={{ width: 257, height: 328 }}
+        autoCapture
+        guide={'영역 안에 면허증이 꽉 차도록 조절하면\n자동으로 촬영돼요.'}
         tips={
-          <ul className="license-tips">
-            <li>
-              <img src={tipLight} alt="" />
-              빛 반사가 없도록
-              <br />
-              촬영해주세요
-            </li>
-            <li>
-              <img src={tipSharp} alt="" />
-              정보를 선명하게
-              <br />
-              보여주세요
-            </li>
-            <li>
-              <img src={tipLandscape} alt="" />
-              가로 방향으로
-              <br />
-              촬영해주세요
-            </li>
+          <ul className="camera__tips">
+            <li>빛 반사가 없도록 촬영해주세요.</li>
+            <li>정보를 선명하게 보여주세요.</li>
+            <li>세로 방향으로 촬영해주세요.</li>
           </ul>
         }
         process={(f) => resizeMaxEdge(f)}
