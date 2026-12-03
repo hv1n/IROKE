@@ -39,32 +39,6 @@
   color: var(--u-brown-700);
 }
 
-.license-tips {
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  margin: 68px 0 0;
-  padding: 0;
-  list-style: none;
-  font-size: 15px;
-  line-height: 1.5;
-  color: rgba(245, 245, 245, 0.5);
-  text-align: center;
-}
-
-.license-tips li {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-}
-
-.license-tips img {
-  height: 50px;
-  margin-bottom: 16px;
-  object-fit: contain;
-}
-
 .search-field {
   display: flex;
   align-items: center;
